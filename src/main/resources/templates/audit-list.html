@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Journal d\'audit')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Journal d\'audit · Historique global')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Journal d'audit — Qui ? Quand ? Quoi ? État ?</h2>
+                        <p class="muted small" style="margin:4px 0 0">Traçabilité complète des actions sensibles : connexions, demandes d'achat, validations, proformas, commandes, réceptions, retours, factures et paiements.</p>
+                    </div>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                            <a th:href="@{/export/list/audit(format='pdf', q=${q}, action=${action}, entite=${entite}, idUtilisateur=${idUtilisateur}, dateDebut=${dateDebut}, dateFin=${dateFin})}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                            <a th:href="@{/export/list/audit(format='csv', q=${q}, action=${action}, entite=${entite}, idUtilisateur=${idUtilisateur}, dateDebut=${dateDebut}, dateFin=${dateFin})}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                            <a th:href="@{/export/list/audit(format='xlsx', q=${q}, action=${action}, entite=${entite}, idUtilisateur=${idUtilisateur}, dateDebut=${dateDebut}, dateFin=${dateFin})}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                            <a th:href="@{/export/list/audit(format='xls', q=${q}, action=${action}, entite=${entite}, idUtilisateur=${idUtilisateur}, dateDebut=${dateDebut}, dateFin=${dateFin})}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                </div>
+
+                <form method="get" th:action="@{/audit}" class="filters">
+                    <div class="field">
+                        <label>Recherche</label>
+                        <input type="text" name="q" th:value="${q}" placeholder="Référence, libellé, utilisateur, détails...">
+                    </div>
+                    <div class="field">
+                        <label>Action</label>
+                        <select name="action">
+                            <option value="">Toutes</option>
+                            <option th:each="a : ${actions}" th:value="${a}" th:text="${a}" th:selected="${action != null and action == a}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Entité</label>
+                        <select name="entite">
+                            <option value="">Toutes</option>
+                            <option th:each="e : ${entites}" th:value="${e}" th:text="${e}" th:selected="${entite != null and entite == e}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Utilisateur</label>
+                        <select name="idUtilisateur">
+                            <option value="">Tous</option>
+                            <option th:each="u : ${utilisateurs}" th:value="${u.id}"
+                                    th:text="${lookup.nomEmploye(u.idEmployee) + ' (' + lookup.roleVal(u.idRole) + ')'}"
+                                    th:selected="${idUtilisateur != null and idUtilisateur == u.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Du</label>
+                        <input type="date" name="dateDebut" th:value="${dateDebut}">
+                    </div>
+                    <div class="field">
+                        <label>Au</label>
+                        <input type="date" name="dateFin" th:value="${dateFin}">
+                    </div>
+                    <input type="hidden" name="size" th:value="${size}">
+                    <div class="filter-actions">
+                        <button type="submit" class="btn">Filtrer</button>
+                        <a class="btn btn-outline" th:href="@{/audit}">Réinitialiser</a>
+                    </div>
+                </form>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>Date / heure</th><th>Qui ?</th><th>Rôle</th><th>Action</th><th>Entité</th>
+                            <th>Référence</th><th>Libellé</th><th>État (avant → après)</th><th>Détails</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="a : ${resultats.content}">
+                            <td style="white-space:nowrap" th:text="${lookup.formatDateTime(a.dateAction)}"></td>
+                            <td>
+                                <div class="flex" style="gap:7px;flex-wrap:nowrap">
+                                    <span class="avatar" style="width:28px;height:28px;font-size:10px;border-radius:8px"
+                                          th:text="${a.idEmploye != null ? lookup.initiales(a.idEmploye) : '?'}"></span>
+                                    <div>
+                                        <strong class="small" th:text="${a.idEmploye != null ? lookup.nomEmploye(a.idEmploye) : 'Système / Anonyme'}"></strong>
+                                        <div class="small muted" th:if="${a.idUtilisateur != null}" th:text="${lookup.emailUtilisateur(a.idUtilisateur)}"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td><span class="small muted" th:text="${a.roleVal != null ? a.roleVal : '-'}"></span></td>
+                            <td><span class="code-chip" th:text="${a.action}"></span></td>
+                            <td><span class="small" th:text="${a.entite}"></span></td>
+                            <td>
+                                <a th:if="${a.entite == 'DemandeAchat' and a.idEntite != null}" th:href="@{/da/{id}(id=${a.idEntite})}" th:text="${a.reference}"></a>
+                                <a th:if="${a.entite == 'Proforma' and a.idEntite != null}" th:href="@{/proforma/{id}(id=${a.idEntite})}" th:text="${a.reference}"></a>
+                                <a th:if="${a.entite == 'BonDeCommande' and a.idEntite != null}" th:href="@{/bc/{id}(id=${a.idEntite})}" th:text="${a.reference}"></a>
+                                <a th:if="${a.entite == 'BonDeLivraison' and a.idEntite != null}" th:href="@{/bl/{id}(id=${a.idEntite})}" th:text="${a.reference}"></a>
+                                <a th:if="${a.entite == 'BonDeReception' and a.idEntite != null}" th:href="@{/br/{id}(id=${a.idEntite})}" th:text="${a.reference}"></a>
+                                <a th:if="${a.entite == 'Facture' and a.idEntite != null}" th:href="@{/facture/{id}(id=${a.idEntite})}" th:text="${a.reference}"></a>
+                                <a th:if="${a.entite == 'Paiement' and a.idEntite != null}" th:href="@{/paiement/{id}(id=${a.idEntite})}" th:text="${a.reference}"></a>
+                                <span th:if="${a.entite != 'DemandeAchat' and a.entite != 'Proforma' and a.entite != 'BonDeCommande' and a.entite != 'BonDeLivraison' and a.entite != 'BonDeReception' and a.entite != 'Facture' and a.entite != 'Paiement'}" th:text="${a.reference}"></span>
+                            </td>
+                            <td th:text="${a.libelle}"></td>
+                            <td style="white-space:nowrap">
+                                <span class="small muted" th:if="${a.etatAvant != null}" th:text="${a.etatAvant} + ' → '"></span>
+                                <span class="badge" th:if="${a.etatApres != null}" th:classappend="'badge-' + ${a.etatApres}" th:text="${a.etatApres}"></span>
+                                <span class="small muted" th:if="${a.etatAvant == null and a.etatApres == null}">-</span>
+                            </td>
+                            <td class="audit-details" th:text="${a.details != null ? a.details : '-'}"></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(resultats.content)}">
+                            <td colspan="9">
+                                <div class="empty-state">
+                                    <div class="empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
+                                    <strong>Aucun événement trouvé</strong>
+                                    Modifiez vos filtres ou élargissez la période.
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" th:if="${resultats.totalPages > 1}">
+                    <a th:if="${!resultats.first}" th:href="@{/audit(page=${resultats.number - 1}, size=${resultats.size}, q=${q}, action=${action}, entite=${entite}, idUtilisateur=${idUtilisateur}, dateDebut=${dateDebut}, dateFin=${dateFin})}">« Précédent</a>
+                    <span class="current" th:text="${resultats.number + 1} + ' / ' + ${resultats.totalPages}"></span>
+                    <a th:if="${!resultats.last}" th:href="@{/audit(page=${resultats.number + 1}, size=${resultats.size}, q=${q}, action=${action}, entite=${entite}, idUtilisateur=${idUtilisateur}, dateDebut=${dateDebut}, dateFin=${dateFin})}">Suivant »</a>
+                    <span class="muted small" th:text="${resultats.totalElements} + ' événement(s)'"></span>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

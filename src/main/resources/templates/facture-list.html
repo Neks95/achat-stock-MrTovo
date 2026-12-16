@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Factures')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Factures fournisseurs')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Liste des factures</h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                <a th:href="@{/export/list/facture(format='pdf', q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                <a th:href="@{/export/list/facture(format='csv', q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                <a th:href="@{/export/list/facture(format='xlsx', q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                <a th:href="@{/export/list/facture(format='xls', q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                    <a class="btn" th:if="${roleVal == 'achat' or roleVal == 'finance' or roleVal == 'direction'}" th:href="@{/facture/form}">+ Nouvelle facture</a>
+                </div>
+                <form method="get" th:action="@{/facture}" class="filters">
+                    <div class="field">
+                        <label>Recherche</label>
+                        <input type="text" name="q" th:value="${q}" placeholder="N° facture, N° BR, fournisseur...">
+                    </div>
+                    <div class="field">
+                        <label>Statut</label>
+                        <select name="statutId">
+                            <option value="">Tous</option>
+                            <option th:each="s : ${statuts}" th:value="${s.id}" th:text="${s.val}" th:selected="${statutId != null and statutId == s.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Fournisseur</label>
+                        <select name="fournisseurId">
+                            <option value="">Tous</option>
+                            <option th:each="f : ${fournisseurs}" th:value="${f.id}" th:text="${f.nom}" th:selected="${fournisseurId != null and fournisseurId == f.id}"></option>
+                        </select>
+                    </div>
+                    <input type="hidden" name="size" th:value="${size}">
+                    <button type="submit" class="btn">Filtrer / Rechercher</button>
+                    <a class="btn btn-outline" th:href="@{/facture}">Réinitialiser</a>
+                </form>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>N° Facture</th><th>Date</th><th>BR</th><th>Fournisseur</th>
+                            <th class="right">Montant HT</th><th class="right">TVA</th><th class="right">TTC</th>
+                            <th>Statut</th><th>Validation finance</th><th></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="f : ${resultats.content}">
+                            <td><strong th:text="${f.numero}"></strong></td>
+                            <td th:text="${lookup.formatDate(f.date)}"></td>
+                            <td><a th:href="@{/br/{id}(id=${f.idBR})}" th:text="${lookup.num('BR-', f.idBR)}"></a></td>
+                            <td th:text="${lookup.nomFournisseur(lookup.fournisseurDeFacture(f.id))}"></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(f.montantHT)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(f.montantTVA)}"></td>
+                            <td class="right"><strong th:text="${lookup.fmtMontantEntier(f.montantTTC)}"></strong></td>
+                            <td><span class="badge" th:classappend="'badge-' + ${lookup.valFactureStatut(f.idStatut)}" th:text="${lookup.valFactureStatut(f.idStatut)}"></span></td>
+                            <td>
+                                <span class="badge badge-approuvee" th:if="${f.valideeFinance}">validée</span>
+                                <span class="badge badge-bloquee" th:if="${!f.valideeFinance}">à résoudre</span>
+                            </td>
+                            <td><a class="btn btn-outline btn-sm" th:href="@{/facture/{id}(id=${f.id})}">Fiche</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(resultats.content)}"><td colspan="10" class="muted">Aucune facture trouvée.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" th:if="${resultats.totalPages > 1}">
+                    <a th:if="${!resultats.first}" th:href="@{/facture(page=${resultats.number - 1}, size=${resultats.size}, q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}">« Précédent</a>
+                    <span class="current" th:text="${resultats.number + 1} + ' / ' + ${resultats.totalPages}"></span>
+                    <a th:if="${!resultats.last}" th:href="@{/facture(page=${resultats.number + 1}, size=${resultats.size}, q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}">Suivant »</a>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

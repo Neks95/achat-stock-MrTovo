@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Proformas fournisseurs')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Proformas fournisseurs')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Liste des proformas</h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                <a th:href="@{/export/list/proforma(format='pdf', q=${q}, statutId=${statutId}, daId=${daId}, fournisseurId=${fournisseurId})}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                <a th:href="@{/export/list/proforma(format='csv', q=${q}, statutId=${statutId}, daId=${daId}, fournisseurId=${fournisseurId})}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                <a th:href="@{/export/list/proforma(format='xlsx', q=${q}, statutId=${statutId}, daId=${daId}, fournisseurId=${fournisseurId})}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                <a th:href="@{/export/list/proforma(format='xls', q=${q}, statutId=${statutId}, daId=${daId}, fournisseurId=${fournisseurId})}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                </div>
+                <form method="get" th:action="@{/proforma}" class="filters">
+                    <div class="field">
+                        <label>Recherche</label>
+                        <input type="text" name="q" th:value="${q}" placeholder="N° PF, N° DA, fournisseur...">
+                    </div>
+                    <div class="field">
+                        <label>Statut</label>
+                        <select name="statutId">
+                            <option value="">Tous</option>
+                            <option th:each="s : ${statuts}" th:value="${s.id}" th:text="${s.val}" th:selected="${statutId != null and statutId == s.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Demande d'achat</label>
+                        <select name="daId">
+                            <option value="">Toutes</option>
+                            <option th:each="d : ${demandes}" th:value="${d.id}" th:text="${lookup.num('DA-', d.id)}" th:selected="${daId != null and daId == d.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Fournisseur</label>
+                        <select name="fournisseurId">
+                            <option value="">Tous</option>
+                            <option th:each="f : ${fournisseurs}" th:value="${f.id}" th:text="${f.nom}" th:selected="${fournisseurId != null and fournisseurId == f.id}"></option>
+                        </select>
+                    </div>
+                    <input type="hidden" name="size" th:value="${size}">
+                    <button type="submit" class="btn">Filtrer / Rechercher</button>
+                    <a class="btn btn-outline" th:href="@{/proforma}">Réinitialiser</a>
+                </form>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>N° PF</th><th>Demande d'achat</th><th>Fournisseur</th><th class="right">Délai livraison</th><th class="right">Délai paiement</th><th class="right">Total</th><th>Statut</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${resultats.content}">
+                            <td th:text="${lookup.num('PF-', p.id)}"></td>
+                            <td><a th:href="@{/da/{id}(id=${p.idDemandeAchat})}" th:text="${lookup.num('DA-', p.idDemandeAchat)}"></a></td>
+                            <td th:text="${lookup.nomFournisseur(p.idFournisseur)}"></td>
+                            <td class="right" th:text="${p.delaiLivraison} + ' j'"></td>
+                            <td class="right" th:text="${p.delaiPaiement} + ' j'"></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(lookup.totalProforma(p.id))}"></td>
+                            <td><span class="badge" th:classappend="'badge-' + ${lookup.valProformaStatut(p.idStatut)}" th:text="${lookup.valProformaStatut(p.idStatut)}"></span></td>
+                            <td><a class="btn btn-outline btn-sm" th:href="@{/proforma/{id}(id=${p.id})}">Fiche</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(resultats.content)}"><td colspan="8" class="muted">Aucun proforma trouvé.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" th:if="${resultats.totalPages > 1}">
+                    <a th:if="${!resultats.first}" th:href="@{/proforma(page=${resultats.number - 1}, size=${resultats.size}, q=${q}, statutId=${statutId}, daId=${daId}, fournisseurId=${fournisseurId})}">« Précédent</a>
+                    <span class="current" th:text="${resultats.number + 1} + ' / ' + ${resultats.totalPages}"></span>
+                    <a th:if="${!resultats.last}" th:href="@{/proforma(page=${resultats.number + 1}, size=${resultats.size}, q=${q}, statutId=${statutId}, daId=${daId}, fournisseurId=${fournisseurId})}">Suivant »</a>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

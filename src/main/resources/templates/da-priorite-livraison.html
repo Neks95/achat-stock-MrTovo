@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Priorité de livraison')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Priorité de livraison')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="card">
+                <div class="card-header">
+                    <h2 th:text="${lookup.num('DA-', da.id)} + ' — ' + ${lookup.nomDepartement(da.idDepartement)}"></h2>
+                    <a class="btn btn-outline btn-sm" th:href="@{/da/{id}(id=${da.id})}">Retour à la fiche</a>
+                </div>
+                <p class="muted">Saisie du délai de livraison maximum accepté (par le demandeur ou le service achat). Toute modification est historisée.</p>
+                <p><strong>Priorité actuelle :</strong>
+                    <span th:text="${priorite.delaiLivraison != null ? priorite.delaiLivraison + ' jour(s)' : 'non définie'}"></span>
+                </p>
+                <form method="post" th:action="@{/da/{id}/priorite-livraison(id=${da.id})}" style="max-width:420px">
+                    <div class="field">
+                        <label for="delaiLivraison">Délai de livraison (jours) *</label>
+                        <input type="number" id="delaiLivraison" name="delaiLivraison" min="1" step="1" required
+                               th:value="${priorite.delaiLivraison}">
+                    </div>
+                    <button type="submit" class="btn btn-success">Enregistrer la priorité de livraison</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

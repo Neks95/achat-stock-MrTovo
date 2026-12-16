@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Demandes d\'achat')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Demandes d\'achat')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Liste des demandes d'achat</h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                <a th:href="@{/export/list/da(format='pdf', q=${q}, statutId=${statutId}, departementId=${departementId})}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                <a th:href="@{/export/list/da(format='csv', q=${q}, statutId=${statutId}, departementId=${departementId})}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                <a th:href="@{/export/list/da(format='xlsx', q=${q}, statutId=${statutId}, departementId=${departementId})}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                <a th:href="@{/export/list/da(format='xls', q=${q}, statutId=${statutId}, departementId=${departementId})}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                    <a class="btn" th:if="${roleVal == 'representant_departement' or roleVal == 'chef_departement' or roleVal == 'employee' or roleVal == 'chef_service' or roleVal == 'direction'}" th:href="@{/da/form}">+ Nouvelle demande d'achat</a>
+                </div>
+                <form method="get" th:action="@{/da}" class="filters">
+                    <div class="field">
+                        <label>Recherche</label>
+                        <input type="text" name="q" th:value="${q}" placeholder="N°, demandeur, centre de coût...">
+                    </div>
+                    <div class="field">
+                        <label>Statut</label>
+                        <select name="statutId">
+                            <option value="">Tous</option>
+                            <option th:each="s : ${statuts}" th:value="${s.id}" th:text="${s.val}" th:selected="${statutId != null and statutId == s.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Département</label>
+                        <select name="departementId">
+                            <option value="">Tous</option>
+                            <option th:each="d : ${departements}" th:value="${d.id}" th:text="${d.nom}" th:selected="${departementId != null and departementId == d.id}"></option>
+                        </select>
+                    </div>
+                    <input type="hidden" name="size" th:value="${size}">
+                    <button type="submit" class="btn">Filtrer / Rechercher</button>
+                    <a class="btn btn-outline" th:href="@{/da}">Réinitialiser</a>
+                </form>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>N°</th><th>Date création</th><th>Date souhaitée</th><th>Demandeur</th>
+                            <th>Département</th><th>Centre de coût</th><th>Montant estimé</th><th>Statut</th><th></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="d : ${resultats.content}">
+                            <td><a th:href="@{/da/{id}(id=${d.id})}" th:text="${lookup.num('DA-', d.id)}">DA-000001</a></td>
+                            <td th:text="${lookup.formatDateTime(d.dateCreation)}"></td>
+                            <td th:text="${lookup.formatDate(d.dateSouhaitee)}"></td>
+                            <td th:text="${lookup.nomEmploye(d.idEmploye)}"></td>
+                            <td th:text="${lookup.nomDepartement(d.idDepartement)}"></td>
+                            <td th:text="${d.centreCout != null ? d.centreCout : '-'}"></td>
+                            <td th:text="${lookup.fmtMontantEntier(d.montant)}"></td>
+                            <td><span class="badge" th:classappend="'badge-' + ${lookup.statutActuelDaVal(d.id)}" th:text="${lookup.statutActuelDaVal(d.id)}"></span></td>
+                            <td><a class="btn btn-outline btn-sm" th:href="@{/da/{id}(id=${d.id})}">Fiche</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(resultats.content)}"><td colspan="9" class="muted">Aucune demande d'achat trouvée.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" th:if="${resultats.totalPages > 1}">
+                    <a th:if="${!resultats.first}" th:href="@{/da(page=${resultats.number - 1}, size=${resultats.size}, q=${q}, statutId=${statutId}, departementId=${departementId})}">« Précédent</a>
+                    <span class="current" th:text="${resultats.number + 1} + ' / ' + ${resultats.totalPages}"></span>
+                    <a th:if="${!resultats.last}" th:href="@{/da(page=${resultats.number + 1}, size=${resultats.size}, q=${q}, statutId=${statutId}, departementId=${departementId})}">Suivant »</a>
+                    <span class="muted" th:text="${resultats.totalElements} + ' résultat(s)'"></span>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

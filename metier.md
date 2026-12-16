@@ -1,0 +1,221 @@
+# Métier — SOA Achat & Stock
+
+Ce document présente le métier couvert par l'application **SOA Achat & Stock** (SOA Technologies SARL) : concepts, documents, relations et règles de gestion telles qu'elles sont réellement implémentées dans le code et la base `achat_stock`.
+
+## 1. Objet du système
+
+L'application centralise le processus d'achat et la gestion du stock :
+
+- exprimer un besoin (demande d'achat) ;
+- faire valider ce besoin par la hiérarchie puis par la Direction Générale ;
+- vérifier si le stock disponible peut couvrir tout ou partie du besoin ;
+- consulter plusieurs fournisseurs (proformas) et choisir une offre ;
+- émettre un bon de commande, suivre les livraisons et réceptionner avec contrôle qualité ;
+- gérer les retours fournisseurs et les avoirs ;
+- contrôler les factures par rapprochement à trois pièces, puis les payer ;
+- tracer toutes les actions sensibles dans un journal d'audit.
+
+> Il n'existe **pas** de module de vente, de devis client, de comptabilité générale ni de multi-devises dans l'application. La devise utilisée est l'Ariary (Ar). Le **proforma fournisseur** joue le rôle d'offre/devis fournisseur.
+
+## 2. Concepts métier
+
+### 2.1 Organisation et utilisateurs
+
+| Concept | Table | Rôle |
+|---|---|---|
+| Département | `departement` | Unité organisationnelle (Informatique, RH, Achats, Finance, Direction Générale) |
+| Service | `service` | Sous-division d'un département |
+| Poste | `poste` | Fonction occupée par un employé dans un service |
+| Employé | `employee` | Personne physique (matricule, email, date d'embauche, salaire, poste, statut) |
+| Utilisateur | `utilisateur` | Compte de connexion lié à un employé et à un rôle ; mot de passe haché BCrypt |
+| Rôle | `role` | `direction`, `achat`, `magasinier`, `finance`, `chef_departement`, `chef_service`, `representant_departement`, `employee` |
+
+Le département d'un employé est déduit par la chaîne : `employee → poste → service → departement`. Un chef de département ou de service est référencé par `idChef` sur `departement` / `service`.
+
+### 2.2 Articles et stock
+
+- **Article** : référence achetée ou stockée (désignation, description).
+- **Type de stock** : `disponible` ou `quarantaine`.
+- **Stock** : quantité par couple `(article, typeStock)` ; contrainte `nbre >= 0`.
+- **Mouvement de stock** (`mvtStock`) : entrée ou sortie d'une quantité pour un article et un type de stock, avec date et motif.
+- **Règle fondamentale** : toute variation de stock passe par un mouvement ; le stock final est égal à la somme des entrées moins les sorties. Une sortie qui rendrait le stock négatif est refusée.
+
+### 2.3 Demande d'achat (DA)
+
+- Exprimée par un demandeur pour son propre département.
+- Champs : date souhaitée, montant estimé, **centre de coût**, justification, date de création, lignes d'articles (quantité demandée, quantité livrée).
+- **Statut courant** : dernier enregistrement de `historiqueStatutDa` (date la plus récente).
+- **Priorités** (`priorite`) : prix maximum accepté, délai de livraison maximum accepté (jours), délai de paiement minimum souhaité (jours). Chaque valeur saisie ou modifiée est historisée dans `historiquePriorite`.
+- **Approbation** : chaque décision est tracée dans `approvalStep` (niveau, approbateur, décision, date, motif). Les seuils sont configurables dans `seuilApprobation` et le cumul dans `parametre`.
+
+### 2.4 Proforma fournisseur
+
+- Offre d'un fournisseur pour le **reliquat** d'une DA (articles et quantités restant à acheter après vérification du stock).
+- Champs : fournisseur, délais de livraison et de paiement, lignes (article, quantité, prix unitaire).
+- Statuts : `cree` (offre reçue, non retenue) ou `choisi` (offre retenue).
+- La comparaison des offres est possible à partir de **3 proformas minimum**.
+- **Score de suggestion** :
+  `score = 0,5 × (prix min / prix total) + 0,3 × (délai livraison min / délai livraison) + 0,2 × (délai paiement / délai paiement max)`
+- Une offre est dite **hors priorité** si son prix total dépasse le prix max, si son délai de livraison dépasse le délai max, ou si son délai de paiement est inférieur au délai minimum souhaité.
+
+### 2.5 Bon de commande (BC)
+
+- Émis par le service achat après **approbation de la DA** et **choix d'un proforma** (un seul BC par proforma dans l'application).
+- Contient le fournisseur, le proforma, la date et les lignes commandées (quantité, prix unitaire).
+- Statuts : `en_attente`, `partiellement_recu`, `solde`.
+
+### 2.6 Bon de livraison (BL)
+
+- Document du fournisseur constatant une livraison sur un bon de commande.
+- Contient les lignes livrées (article, quantité). La quantité livrée ne peut pas dépasser le **reste à livrer** du BC.
+- Un BC peut faire l'objet de plusieurs livraisons partielles.
+
+### 2.7 Bon de réception (BR) et contrôle qualité
+
+- Constat de réception d'un **bon de livraison** (un seul BR par BL).
+- Pour chaque ligne : quantité **reçue**, quantité **acceptée**, quantité **refusée** (= reçue − acceptée).
+- Seule la quantité **acceptée** entre dans le stock **disponible**.
+- La quantité **refusée** (article abîmé, non conforme, surplus) entre dans le stock **quarantaine**.
+- Statut de ligne : `recu` ou `retourne` (retourné seulement si toute la ligne est retournée).
+- La réception met à jour le statut du BC :
+  - `solde` lorsque les quantités acceptées nettes couvrent toutes les quantités commandées ;
+  - `partiellement_recu` sinon si au moins une réception existe ;
+  - `en_attente` sinon.
+- Lorsqu'un BC passe à `solde` et que la DA n'est ni `fini` ni `rejetee`, la DA passe à `fini`.
+
+### 2.8 Bon de retour et avoir fournisseur
+
+- Un **bon de retour** enregistre le retour au fournisseur d'une quantité sur une ligne de réception (motif obligatoire).
+- Contrainte : quantité retournée ≤ quantité reçue non encore retournée.
+- Sortie de stock tracée : prioritairement depuis la **quarantaine** (quantité refusée non encore retournée), puis depuis le **disponible** si le retour porte sur un article accepté.
+- Si la ligne est entièrement retournée, son statut devient `retourne`.
+- La quantité retournée redevient **à livrer** sur le BC (le BC est recalculé).
+- Un **avoir fournisseur** (`avoirFournisseur`) est généré automatiquement lorsque le retour concerne une réception déjà facturée ; ses montants sont calculés sur le prix unitaire du BC et le taux de TVA.
+
+### 2.9 Facture fournisseur
+
+- Établie à partir d'un **bon de réception** ; un numéro unique est généré automatiquement (`FAC` + 6 chiffres, à partir de `FAC000667`).
+- **Quantité facturable** d'une ligne de réception = quantité acceptée nette des retours portant sur des articles acceptés − quantités déjà facturées.
+- Chaque ligne conserve le prix unitaire HT, la TVA unitaire et le prix TTC ; l'en-tête conserve les montants HT, TVA, TTC et le taux de TVA appliqué (`tva` : 20 % par défaut).
+- **Rapprochement à trois pièces** : comparaison BC (quantité commandée, prix unitaire) / réception acceptée / facture, avec tolérances configurables dans `parametre` (`tolerance_prix_pct` = 2 %, `tolerance_quantite_pct` = 0 % par défaut).
+- Hors tolérance, la facture est créée au statut **`bloquee`** avec le motif d'écart.
+- La finance peut **autoriser une exception motivée** : la facture passe en `impayee` et devient payable.
+- La **validation finance** (`valideeFinance`, date, valideur) est distincte du **règlement** (statut de paiement).
+- Statuts : `impayee`, `partiellement_payee`, `payee`, `bloquee`.
+
+### 2.10 Paiement
+
+- Rattaché à une facture validée par la finance et non bloquée.
+- Montant strictement positif et ≤ reste à payer ; un paiement partiel est autorisé.
+- Types : `espece`, `carte`, `virement`, `cheque`, `mobile_money`.
+- Après chaque paiement, la facture devient `payee` si le total payé égale le TTC, sinon `partiellement_payee`.
+
+### 2.11 Journal d'audit
+
+- Table `auditLog` : date/heure, utilisateur/employé/rôle, action, entité, identifiant, référence, libellé, état avant, état après, détails.
+- Trace les connexions/déconnexions, échecs de connexion et toutes les actions métier sensibles (création, validation, priorités, proformas, commandes, livraisons, réceptions, retours, factures, paiements).
+- Consultable et exportable par les rôles `direction`, `chef_departement`, `achat` et `finance`.
+
+## 3. Documents et relations
+
+| Document | Rôle | Créé par (règle applicative) | Lié à |
+|---|---|---|---|
+| Demande d'achat (DA) | Exprimer un besoin chiffré et justifié | Utilisateur authentifié avec fiche employé (interface : représentant département, chef département/service, employé, direction) | Employé, département, articles |
+| Proforma | Offre fournisseur sur le reliquat d'une DA | Service achat / direction | DA, fournisseur, articles |
+| Bon de commande (BC) | Engager l'achat auprès du fournisseur choisi | Service achat / direction | DA approuvée, proforma choisi, fournisseur |
+| Bon de livraison (BL) | Constater la livraison fournisseur | Service achat / magasinier / direction | BC |
+| Bon de réception (BR) | Constater la réception et la qualité | Magasinier / service achat / direction | BC, BL, articles |
+| Bon de retour | Retourner un article refusé ou non conforme | Magasinier / service achat / direction | Ligne de BR |
+| Avoir fournisseur | Crédit obtenu du fournisseur sur un retour déjà facturé | Généré automatiquement | Bon de retour |
+| Facture | Demander le paiement du fournisseur | Service achat / finance / direction | BR, articles, TVA |
+| Paiement | Régler tout ou partie d'une facture | Finance / direction | Facture |
+
+### Chaîne documentaire
+
+```mermaid
+flowchart LR
+    DA["Demande d'achat<br/>(DA)"] -->|"validation hiérarchique"| VAL["DA validée"]
+    VAL -->|"vérification stock"| STK["Stock disponible<br/>(sortie)"]
+    VAL -->|"reliquat"| PF["Proformas fournisseurs<br/>(≥ 3)"]
+    PF -->|"choix de l'offre"| DA2["DA soumise"]
+    DA2 -->|"approbation Direction"| APP["DA approuvée"]
+    APP --> BC["Bon de commande<br/>(BC)"]
+    BC --> BL["Bon de livraison<br/>(BL)"]
+    BL --> BR["Bon de réception<br/>(BR)"]
+    BR -->|"accepté"| DISPO["Stock disponible"]
+    BR -->|"refusé"| QUAR["Stock quarantaine"]
+    QUAR -->|"bon de retour"| RET["Bon de retour"]
+    RET -->|"si déjà facturé"| AV["Avoir fournisseur"]
+    BR -->|"rapprochement 3 pièces"| FAC["Facture"]
+    FAC -->|"validation finance"| PAY["Paiement"]
+```
+
+### Modèle de données simplifié
+
+```mermaid
+erDiagram
+    DEPARTEMENT ||--o{ SERVICE : contient
+    SERVICE ||--o{ POSTE : contient
+    POSTE ||--o{ EMPLOYEE : occupe
+    ROLE ||--o{ UTILISATEUR : attribue
+    EMPLOYEE ||--o| UTILISATEUR : possede
+    EMPLOYEE ||--o{ DEMANDE_ACHAT : exprime
+    DEMANDE_ACHAT ||--|{ DEMANDE_ACHAT_DETAIL : contient
+    ARTICLE ||--o{ DEMANDE_ACHAT_DETAIL : concerne
+    DEMANDE_ACHAT ||--|| PRIORITE : a
+    DEMANDE_ACHAT ||--o{ HISTORIQUE_STATUT_DA : historise
+    DEMANDE_ACHAT ||--o{ APPROVAL_STEP : approuve
+    DEMANDE_ACHAT ||--o{ PROFORMA : consulte
+    FOURNISSEUR ||--o{ PROFORMA : emet
+    PROFORMA ||--|{ PROFORMA_DETAIL : contient
+    PROFORMA ||--o| BON_DE_COMMANDE : genere
+    BON_DE_COMMANDE ||--|{ BON_DE_COMMANDE_DETAIL : contient
+    BON_DE_COMMANDE ||--o{ BON_DE_LIVRAISON : livre
+    BON_DE_LIVRAISON ||--o| BON_DE_RECEPTION : receptionne
+    BON_DE_RECEPTION ||--|{ BON_DE_RECEPTION_DETAIL : contient
+    BON_DE_RECEPTION_DETAIL ||--o{ BON_DE_RETOUR : retourne
+    BON_DE_RETOUR ||--o| AVOIR_FOURNISSEUR : genere
+    BON_DE_RECEPTION ||--o{ FACTURE : facture
+    FACTURE ||--|{ FACTURE_DETAIL : contient
+    FACTURE ||--o{ PAIEMENT : regle
+    ARTICLE ||--o{ STOCK : stocke
+    ARTICLE ||--o{ MVT_STOCK : mouvemente
+```
+
+## 4. Principales règles de gestion (implémentées)
+
+1. **Authentification** : compte utilisateur lié à un employé ; mot de passe vérifié avec BCrypt ; accès aux pages protégé par session.
+2. **DA** :
+   - montant > 0, date souhaitée, centre de coût et justification obligatoires, au moins un article, pas de doublon d'article dans une DA ;
+   - quantité et quantité livrée ≥ 0, quantité livrée ≤ quantité ;
+   - statut initial `creee` ; une priorité vide est créée automatiquement.
+3. **Validation hiérarchique** : réservée à un chef de département du même département ou à la direction ; la DA doit être `creee` ; le créateur ne peut pas être l'approbateur.
+4. **Approbation finale** : réservée à la direction ; la DA doit être `soumise` ; motif obligatoire en cas de rejet ; respect des niveaux d'approbation requis (cumul paramétrable).
+5. **Priorités** : délais > 0, prix > 0 ; la priorité de livraison est modifiable par le demandeur, le service achat ou la direction ; les priorités prix/paiement par la finance ou la direction ; la médiation par la direction seule ; chaque modification est historisée.
+6. **Vérification du stock** : sur une DA `validee` par magasinier/achat/direction ; livre au maximum le stock disponible (sortie de stock) et met à jour la quantité livrée ; si tout est livré, la DA passe `fini` ; sinon le reliquat est confié aux proformas.
+7. **Proformas** : saisis uniquement sur une DA `validee`, pour tous les articles en reliquat avec la quantité exacte du reliquat et un prix > 0 ; au moins 3 proformas pour suggérer une offre ; un seul proforma `choisi` par DA ; motif obligatoire si l'offre choisie n'est pas la recommandée ; le choix soumet la DA.
+8. **BC** : créé uniquement si la DA est `approuvee`, avec le proforma `choisi`, un seul BC par proforma ; statut initial `en_attente`.
+9. **BL** : quantité livrée ≤ reste à livrer (quantités commandées − quantités acceptées nettes) ; livraison partielle autorisée ; BC soldé refusé.
+10. **BR** : un seul BR par BL ; article présent dans le BC et le BL ; quantité reçue ≤ quantité du BL ; cumul reçu ≤ commandé + retourné ; acceptée ≤ reçue ; acceptée → disponible, refusée → quarantaine ; mise à jour du statut BC et clôture éventuelle de la DA.
+11. **Retour** : quantité > 0 et ≤ reçue non retournée ; motif obligatoire ; sortie de stock tracée ; avoir généré si le BR est déjà facturé ; statut de ligne `retourne` seulement si toute la ligne est retournée.
+12. **Facture** :
+    - article différent du BC → exception « faire un bon de retour » ;
+    - quantité saisie = quantité facturable restante (après déduction des quantités déjà facturées) sinon refus ;
+    - écart de prix ou de quantité au-delà des tolérances → facture `bloquee` ;
+    - sinon facture `impayee` validée finance ;
+    - TVA et prix historisés dans la facture et ses lignes ;
+    - exception autorisable uniquement par la finance/direction avec motif.
+13. **Paiement** : uniquement sur facture validée non bloquée ; montant > 0 et ≤ reste à payer ; statut facture recalculé automatiquement (`partiellement_payee` ou `payee`).
+14. **Audit** : chaque action métier sensible appelle `AuditService.log(...)` avec l'utilisateur, l'action, l'entité, la référence, l'état avant/après et les détails ; consultation restreinte aux rôles autorisés.
+
+## 5. Paramétrage
+
+| Paramètre | Table | Valeur de test |
+|---|---|---|
+| Seuils d'approbation | `seuilApprobation` | N1 ≤ 1 000 000 Ar ; N2 ≤ 5 000 000 Ar ; N3 au-delà |
+| Cumul des validations | `parametre.approbation_cumulative` | `true` |
+| Tolérance écart prix facture / BC | `parametre.tolerance_prix_pct` | `2` (%) |
+| Tolérance écart quantité | `parametre.tolerance_quantite_pct` | `0` (%) |
+| Taux de TVA | `tva` | `20` (%) |
+
+Les seuils et paramètres sont stockés en base et lus à l'exécution : ils peuvent être modifiés sans changer le code.

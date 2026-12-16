@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion · SOA Achat &amp; Stock</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/img/logo.svg}">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <script th:src="@{/js/app.js}" defer></script>
+</head>
+<body>
+<div class="login-page">
+    <div class="login-shell">
+        <div class="login-side">
+            <div>
+                <div class="brand">
+                    <img th:src="@{/img/logo.svg}" alt="Logo SOA">
+                    <div>SOA Achat &amp; Stock<small>SOA Technologies SARL</small></div>
+                </div>
+                <h1>Pilotez vos achats et votre stock en toute traçabilité.</h1>
+                <p>De l'expression du besoin jusqu'au paiement de la facture, chaque étape est encadrée, historisée et auditée.</p>
+                <ul>
+                    <li>Demandes d'achat et validation hiérarchique</li>
+                    <li>Comparaison des proformas fournisseurs</li>
+                    <li>Bons de commande, livraison et réception qualité</li>
+                    <li>Rapprochement à trois pièces et paiements</li>
+                </ul>
+            </div>
+            <div style="font-size:11px;opacity:.65;position:relative;z-index:1">© 2026 SOA Technologies SARL · Antananarivo</div>
+        </div>
+
+        <div class="login-card">
+            <h2>Connexion</h2>
+            <p class="sub">Accédez à votre espace de travail</p>
+            <div class="alert alert-error" th:if="${error != null}" th:text="${error}"></div>
+            <form th:action="@{/login}" method="post">
+                <div class="field">
+                    <label for="email">Adresse email</label>
+                    <input type="email" id="email" name="email" th:value="${email}" placeholder="prenom.nom@soatech.mg" required autofocus autocomplete="username">
+                </div>
+                <div class="field">
+                    <label for="mdp">Mot de passe</label>
+                    <div class="password-wrap">
+                        <input type="password" id="mdp" name="mdp" placeholder="Mot de passe" required autocomplete="current-password">
+                        <button type="button" class="password-toggle" id="toggleMdp" aria-label="Afficher le mot de passe" aria-pressed="false">
+                            <svg id="eyeShow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg id="eyeHide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 5c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M1 1l22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <button class="btn btn-lg" type="submit" style="width:100%">Se connecter</button>
+            </form>
+            <div class="login-hint">
+                <strong>Comptes de démonstration — mot de passe : <code>Pass@1234</code></strong>
+                Cliquez sur un rôle pour remplir automatiquement le formulaire.
+                <div class="demo-accounts">
+                    <button type="button" class="demo-chip" data-email="hery.andrianarivo@soatech.mg">Direction</button>
+                    <button type="button" class="demo-chip" data-email="toky.randriamampionona@soatech.mg">Achat</button>
+                    <button type="button" class="demo-chip" data-email="jean.rabehasy@soatech.mg">Magasinier</button>
+                    <button type="button" class="demo-chip" data-email="lala.ravelomanana@soatech.mg">Finance</button>
+                    <button type="button" class="demo-chip" data-email="solofo.rakotoarisoa@soatech.mg">Chef département</button>
+                    <button type="button" class="demo-chip" data-email="tiana.andriatsiferana@soatech.mg">Demandeur</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+const mdp = document.getElementById('mdp');
+const toggle = document.getElementById('toggleMdp');
+const eyeShow = document.getElementById('eyeShow');
+const eyeHide = document.getElementById('eyeHide');
+if (toggle) {
+    toggle.addEventListener('click', function () {
+        const show = mdp.type === 'password';
+        mdp.type = show ? 'text' : 'password';
+        toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+        toggle.setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+        eyeShow.hidden = show;
+        eyeHide.hidden = !show;
+        mdp.focus();
+    });
+}
+document.querySelectorAll('.demo-chip').forEach(function (chip) {
+    chip.addEventListener('click', function () {
+        document.getElementById('email').value = chip.getAttribute('data-email');
+        document.getElementById('mdp').value = 'Pass@1234';
+        document.getElementById('mdp').focus();
+    });
+});
+</script>
+</body>
+</html>

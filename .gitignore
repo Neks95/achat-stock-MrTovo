@@ -1,0 +1,8 @@
+# Build Maven
+target/
+*.log
+
+# Outils / IDE locaux
+.opencode/
+.idea/workspace.xml
+.DS_Store

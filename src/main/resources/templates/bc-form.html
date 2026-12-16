@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Bon de commande')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Saisie d\'un bon de commande')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div th:if="${da == null}">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Demandes approuvées prêtes pour un bon de commande</h2>
+                        <a class="btn btn-outline btn-sm" th:href="@{/bc}">Liste des BC</a>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Demande d'achat</th><th>Demandeur</th><th>Département</th><th class="right">Montant</th><th></th></tr></thead>
+                            <tbody>
+                            <tr th:each="d : ${dasEligibles}">
+                                <td th:text="${lookup.num('DA-', d.id)}"></td>
+                                <td th:text="${lookup.nomEmploye(d.idEmploye)}"></td>
+                                <td th:text="${lookup.nomDepartement(d.idDepartement)}"></td>
+                                <td class="right" th:text="${lookup.fmtMontantEntier(d.montant)}"></td>
+                                <td><a class="btn btn-sm" th:href="@{/bc/form(daId=${d.id})}">Préparer le BC</a></td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(dasEligibles)}"><td colspan="5" class="muted">Aucune demande approuvée avec proforma choisi en attente de bon de commande.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div th:if="${da != null and proformaChoisi != null}">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 th:text="${lookup.num('DA-', da.id)} + ' — ' + ${lookup.nomDepartement(da.idDepartement)}"></h2>
+                        <a class="btn btn-outline btn-sm" th:href="@{/da/{id}(id=${da.id})}">Fiche DA</a>
+                    </div>
+                    <div class="grid grid-3">
+                        <div><span class="muted small">Fournisseur (proforma choisi)</span><br><strong th:text="${fournisseurChoisi != null ? fournisseurChoisi.nom : '-'}"></strong></div>
+                        <div><span class="muted small">Proforma choisi</span><br><strong th:text="${lookup.num('PF-', proformaChoisi.id)}"></strong></div>
+                        <div><span class="muted small">Total proforma</span><br><strong th:text="${lookup.fmtMontant(totalProforma)}"></strong></div>
+                    </div>
+                </div>
+
+                <form method="post" th:action="@{/bc/create}" th:object="${form}">
+                    <input type="hidden" th:field="*{idDemandeAchat}">
+                    <input type="hidden" th:field="*{idProforma}">
+                    <input type="hidden" th:field="*{idFournisseur}">
+                    <div class="card">
+                        <h2>Informations du bon de commande</h2>
+                        <div class="grid grid-2">
+                            <div class="field">
+                                <label>Fournisseur</label>
+                                <input type="text" th:value="${fournisseurChoisi != null ? fournisseurChoisi.nom : ''}" disabled>
+                            </div>
+                            <div class="field">
+                                <label for="date">Date du bon de commande *</label>
+                                <input type="date" id="date" th:field="*{date}" required>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h2>Détails (préremplis depuis le proforma choisi)</h2>
+                        <div class="table-wrap">
+                            <table class="line-table">
+                                <thead><tr><th>Article</th><th style="width:140px">Quantité *</th><th style="width:200px">Prix unitaire (Ar) *</th></tr></thead>
+                                <tbody>
+                                <tr th:each="l, st : ${form.lignes}">
+                                    <td>
+                                        <input type="hidden" th:field="*{lignes[__${st.index}__].idArticle}">
+                                        <span th:text="${lookup.nomArticle(l.idArticle)}"></span>
+                                    </td>
+                                    <td><input type="number" min="1" step="1" required th:field="*{lignes[__${st.index}__].quantite}"></td>
+                                    <td><input type="number" min="0.01" step="0.01" required th:field="*{lignes[__${st.index}__].prix}"></td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-3">
+                            <button type="submit" class="btn btn-success">Créer le bon de commande</button>
+                            <a class="btn btn-secondary" th:href="@{/da/{id}(id=${da.id})}">Annuler</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <div class="alert alert-error" th:if="${da != null and proformaChoisi == null}">
+                Aucun proforma choisi pour cette DA. <a th:href="@{/bc/form}">Retour à la sélection</a>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

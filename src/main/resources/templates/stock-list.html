@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Stock et mouvements')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('État du stock et mouvements')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Recherche et filtres</h2>
+                    <a class="btn btn-outline btn-sm" th:href="@{/stock}">Réinitialiser</a>
+                </div>
+                <form method="get" th:action="@{/stock}" class="filters" style="margin-bottom:0">
+                    <div class="field" style="flex:2 1 260px">
+                        <label for="q">Recherche</label>
+                        <input type="text" id="q" name="q" th:value="${q}" placeholder="Article, description, motif, type, date...">
+                    </div>
+                    <div class="field">
+                        <label for="typeStockId">Type de stock</label>
+                        <select id="typeStockId" name="typeStockId">
+                            <option value="">Tous</option>
+                            <option th:each="ts : ${typeStocks}" th:value="${ts.id}" th:text="${ts.val}"
+                                    th:selected="${typeStockId != null and typeStockId == ts.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="typeMvtId">Type de mouvement</label>
+                        <select id="typeMvtId" name="typeMvtId">
+                            <option value="">Tous</option>
+                            <option th:each="tm : ${typeMvts}" th:value="${tm.id}" th:text="${tm.val}"
+                                    th:selected="${typeMvtId != null and typeMvtId == tm.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="dateDebut">Du</label>
+                        <input type="date" id="dateDebut" name="dateDebut" th:value="${dateDebut}">
+                    </div>
+                    <div class="field">
+                        <label for="dateFin">Au</label>
+                        <input type="date" id="dateFin" name="dateFin" th:value="${dateFin}">
+                    </div>
+                    <div class="filter-actions">
+                        <button type="submit" class="btn">Filtrer / Rechercher</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Stock par article et type <span class="badge" th:text="${stocks.size()} + ' ligne(s)'"></span></h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                            <a th:href="@{/export/list/stock(format='pdf', q=${q}, typeStockId=${typeStockId})}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                            <a th:href="@{/export/list/stock(format='csv', q=${q}, typeStockId=${typeStockId})}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                            <a th:href="@{/export/list/stock(format='xlsx', q=${q}, typeStockId=${typeStockId})}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                            <a th:href="@{/export/list/stock(format='xls', q=${q}, typeStockId=${typeStockId})}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Article</th><th>Type de stock</th><th class="right">Quantité</th></tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${stocks}">
+                            <td th:text="${lookup.nomArticle(s.idArticle)}"></td>
+                            <td><span class="badge" th:classappend="'badge-' + ${lookup.valTypeStock(s.idTypeStock)}" th:text="${lookup.valTypeStock(s.idTypeStock)}"></span></td>
+                            <td class="right"><strong th:text="${s.nbre}"></strong></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(stocks)}">
+                            <td colspan="3" class="muted">Aucun article ne correspond à votre recherche.</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Journal des mouvements de stock <span class="badge" th:text="${mouvements.size()} + ' mouvement(s)'"></span></h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                            <a th:href="@{/export/list/mouvements(format='pdf', q=${q}, typeStockId=${typeStockId}, typeMvtId=${typeMvtId}, dateDebut=${dateDebut}, dateFin=${dateFin})}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                            <a th:href="@{/export/list/mouvements(format='csv', q=${q}, typeStockId=${typeStockId}, typeMvtId=${typeMvtId}, dateDebut=${dateDebut}, dateFin=${dateFin})}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                            <a th:href="@{/export/list/mouvements(format='xlsx', q=${q}, typeStockId=${typeStockId}, typeMvtId=${typeMvtId}, dateDebut=${dateDebut}, dateFin=${dateFin})}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                            <a th:href="@{/export/list/mouvements(format='xls', q=${q}, typeStockId=${typeStockId}, typeMvtId=${typeMvtId}, dateDebut=${dateDebut}, dateFin=${dateFin})}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Date</th><th>Type</th><th>Article</th><th>Type de stock</th><th class="right">Quantité</th><th>Motif</th></tr></thead>
+                        <tbody>
+                        <tr th:each="m : ${mouvements}">
+                            <td th:text="${lookup.formatDateTime(m.date)}"></td>
+                            <td>
+                                <span class="badge" th:classappend="${lookup.valTypeMvt(m.idTypeMvt) == 'entree' ? 'badge-approuvee' : 'badge-rejetee'}"
+                                      th:text="${lookup.valTypeMvt(m.idTypeMvt)}"></span>
+                            </td>
+                            <td th:text="${lookup.nomArticle(m.idArticle)}"></td>
+                            <td th:text="${lookup.valTypeStock(m.idTypeStock)}"></td>
+                            <td class="right"><strong th:text="${m.nbre}"></strong></td>
+                            <td th:text="${m.motif}"></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(mouvements)}">
+                            <td colspan="6" class="muted">Aucun mouvement ne correspond à votre recherche.</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

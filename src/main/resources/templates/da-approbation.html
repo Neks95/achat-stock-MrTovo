@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Approbation Direction Générale')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Approbation de la Direction Générale')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2 th:text="${lookup.num('DA-', da.id)} + ' — ' + ${lookup.nomDepartement(da.idDepartement)}"></h2>
+                    <div class="flex">
+                        <span class="badge" th:classappend="'badge-' + ${statutVal}" th:text="${statutVal}"></span>
+                        <a class="btn btn-outline btn-sm" th:href="@{/da/{id}(id=${da.id})}">Fiche DA</a>
+                    </div>
+                </div>
+                <div class="grid grid-3">
+                    <div><span class="muted small">Demandeur</span><br><strong th:text="${lookup.nomEmploye(da.idEmploye)}"></strong></div>
+                    <div><span class="muted small">Montant estimé</span><br><strong th:text="${lookup.fmtMontant(da.montant)}"></strong></div>
+                    <div><span class="muted small">Centre de coût</span><br><strong th:text="${da.centreCout != null ? da.centreCout : '-'}"></strong></div>
+                    <div><span class="muted small">Priorité prix max</span><br><strong th:text="${priorite.prix != null ? lookup.fmtMontantEntier(priorite.prix) : 'Non défini'}"></strong></div>
+                    <div><span class="muted small">Priorité livraison</span><br><strong th:text="${priorite.delaiLivraison != null ? priorite.delaiLivraison + ' j max' : 'Non défini'}"></strong></div>
+                    <div><span class="muted small">Priorité paiement</span><br><strong th:text="${priorite.delaiPaiement != null ? priorite.delaiPaiement + ' j min' : 'Non défini'}"></strong></div>
+                </div>
+            </div>
+
+            <div class="grid grid-2">
+                <div class="card">
+                    <h2>Proforma choisi</h2>
+                    <div th:if="${proformaChoisi == null}" class="alert alert-warning">Aucun proforma choisi pour cette DA.</div>
+                    <div th:if="${proformaChoisi != null}">
+                        <p>
+                            <strong th:text="${lookup.nomFournisseur(proformaChoisi.idFournisseur)}"></strong>
+                            (<span th:text="${lookup.num('PF-', proformaChoisi.id)}"></span>) —
+                            livraison <strong th:text="${proformaChoisi.delaiLivraison} + ' j'"></strong>,
+                            paiement <strong th:text="${proformaChoisi.delaiPaiement} + ' j'"></strong>
+                        </p>
+                        <div class="table-wrap">
+                            <table>
+                                <thead><tr><th>Article</th><th class="right">Quantité</th><th class="right">Prix unitaire</th><th class="right">Sous-total</th></tr></thead>
+                                <tbody>
+                                <tr th:each="d : ${detailsProforma}">
+                                    <td th:text="${lookup.nomArticle(d.idArticle)}"></td>
+                                    <td class="right" th:text="${d.quantite}"></td>
+                                    <td class="right" th:text="${lookup.fmtMontant(d.prix)}"></td>
+                                    <td class="right" th:text="${lookup.fmtMontant(lookup.sousTotal(d.prix, d.quantite))}"></td>
+                                </tr>
+                                <tr>
+                                    <td colspan="3" class="right"><strong>Total choisi</strong></td>
+                                    <td class="right"><strong th:text="${lookup.fmtMontant(totalChoisi)}"></strong></td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Workflow d'approbation</h2>
+                    <p class="muted small">Niveaux requis pour ce montant :
+                        <span th:each="s : ${niveauxRequis}" class="badge" th:text="'N' + ${s.niveau} + ' (' + ${s.libelle} + ')'"></span>
+                        — <span th:text="${lookup.fmtMontantEntier(da.montant)}"></span>
+                    </p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Niveau</th><th>Approbateur</th><th>Décision</th><th>Date</th><th>Motif</th></tr></thead>
+                            <tbody>
+                            <tr th:each="s : ${steps}">
+                                <td th:text="'N' + ${s.niveau}"></td>
+                                <td th:text="${lookup.nomEmploye(s.idApprobateur)}"></td>
+                                <td><span class="badge" th:classappend="${s.decision == 'approuve' ? 'badge-approuvee' : 'badge-rejetee'}" th:text="${s.decision}"></span></td>
+                                <td th:text="${lookup.formatDateTime(s.dateDecision)}"></td>
+                                <td th:text="${s.motif != null ? s.motif : '-'}"></td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(steps)}"><td colspan="5" class="muted">Aucune étape enregistrée.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" th:if="${!#lists.isEmpty(offres)}">
+                <h2>Offres comparées (recommandation)</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Fournisseur</th><th class="right">Total</th><th class="right">Livraison</th><th class="right">Paiement</th><th class="right">Score</th><th>Statut</th><th>Alerte</th></tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${offres}" th:style="${o.proforma.id == (proformaChoisi != null ? proformaChoisi.id : -1) ? 'background:#f0fdf4' : ''}">
+                            <td th:text="${o.fournisseur != null ? o.fournisseur.nom : '-'}"></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(o.total)}"></td>
+                            <td class="right" th:text="${o.delaiLivraison} + ' j'"></td>
+                            <td class="right" th:text="${o.delaiPaiement} + ' j'"></td>
+                            <td class="right" th:text="${lookup.fmtScore(o.score)}"></td>
+                            <td>
+                                <span class="badge badge-approuvee" th:if="${o.recommande}">Recommandée</span>
+                                <span class="badge badge-choisi" th:if="${proformaChoisi != null and o.proforma.id == proformaChoisi.id}">Choisie</span>
+                            </td>
+                            <td>
+                                <span class="small" th:if="${o.horsPriorite}" th:text="${o.alertes}"></span>
+                                <span class="small muted" th:if="${!o.horsPriorite}">Conforme aux priorités</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="alert alert-warning mt-2" th:if="${proformaChoisi != null}">
+                    <span th:each="o : ${offres}" th:if="${o.recommande and o.proforma.id != proformaChoisi.id}">
+                        L'offre recommandée n'a pas été retenue : voir le motif dans l'historique des statuts de la DA.
+                    </span>
+                </div>
+            </div>
+
+            <div class="card" th:if="${statutVal == 'soumise' and roleVal == 'direction' and proformaChoisi != null}">
+                <h2>Décision finale sur l'achat</h2>
+                <form method="post" th:action="@{/da/{id}/approbation(id=${da.id})}">
+                    <div class="field">
+                        <label>Statut *</label>
+                        <label style="display:inline-flex;gap:6px;align-items:center;margin-right:20px;font-weight:400">
+                            <input type="radio" name="decision" value="approuvee" required> Approuver (approuvee)
+                        </label>
+                        <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400">
+                            <input type="radio" name="decision" value="rejetee"> Rejeter (rejetee)
+                        </label>
+                    </div>
+                    <div class="field">
+                        <label for="motif">Motif (obligatoire en cas de rejet)</label>
+                        <textarea id="motif" name="motif" placeholder="Motif de la décision..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-success">Enregistrer la décision finale</button>
+                </form>
+            </div>
+            <div class="alert alert-warning" th:if="${statutVal != 'soumise' or roleVal != 'direction'}">
+                La décision finale est réservée à la Direction Générale et nécessite une DA au statut « soumise ».
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

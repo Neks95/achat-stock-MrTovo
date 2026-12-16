@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Erreur · SOA Achat &amp; Stock</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/img/logo.svg}">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<div class="login-page">
+    <div class="login-card" style="max-width:500px;text-align:center">
+        <div style="display:flex;justify-content:center;margin-bottom:14px">
+            <img th:src="@{/img/logo.svg}" alt="Logo SOA" width="52" height="52">
+        </div>
+        <h2 th:text="${status != null ? status + ' — ' + (error != null ? error : 'Erreur') : 'Une erreur est survenue'}">Erreur</h2>
+        <p class="sub" th:text="${message != null and !#strings.isEmpty(message) ? message : 'La page demandée est introuvable ou une erreur est survenue.'}">
+            La page demandée est introuvable ou une erreur est survenue.
+        </p>
+        <div class="flex" style="justify-content:center">
+            <a class="btn" th:href="@{/}">Retour au tableau de bord</a>
+            <a class="btn btn-outline" th:href="@{/login}">Se connecter</a>
+        </div>
+    </div>
+</div>
+</body>
+</html>

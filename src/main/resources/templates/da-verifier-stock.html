@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Vérification du stock des DA')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Vérification du stock des DA')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="alert alert-warning">
+                La vérification livre uniquement la quantité <strong>disponible</strong> en stock (mouvement de sortie + quantité livrée).
+                Le reliquat éventuel sera consulté auprès des fournisseurs via les proformas. Si tout est livré, la DA passe au statut <strong>fini</strong>.
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Demandes validées en attente de vérification du stock</h2>
+                    <a class="btn btn-outline btn-sm" th:href="@{/stock}">Voir l'état du stock</a>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>N°</th><th>Demandeur</th><th>Département</th><th>Date souhaitée</th><th class="right">Montant</th><th>Statut</th><th>Actions</th></tr></thead>
+                        <tbody>
+                        <tr th:each="d : ${das}">
+                            <td><a th:href="@{/da/{id}(id=${d.id})}" th:text="${lookup.num('DA-', d.id)}"></a></td>
+                            <td th:text="${lookup.nomEmploye(d.idEmploye)}"></td>
+                            <td th:text="${lookup.nomDepartement(d.idDepartement)}"></td>
+                            <td th:text="${lookup.formatDate(d.dateSouhaitee)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(d.montant)}"></td>
+                            <td><span class="badge badge-validee">validee</span></td>
+                            <td>
+                                <form class="inline-form" method="post" th:action="@{/da/{id}/verifier-stock(id=${d.id})}">
+                                    <button type="submit" class="btn btn-success btn-sm" onclick="return confirm('Vérifier le stock et livrer les quantités disponibles pour cette DA ?')">Vérifier le stock</button>
+                                </form>
+                                <a class="btn btn-outline btn-sm" th:href="@{/da/{id}(id=${d.id})}">Fiche</a>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(das)}"><td colspan="7" class="muted">Aucune demande validée en attente de vérification du stock.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

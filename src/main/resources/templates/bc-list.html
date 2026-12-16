@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Bons de commande')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Bons de commande')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Liste des bons de commande</h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                <a th:href="@{/export/list/bc(format='pdf', q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                <a th:href="@{/export/list/bc(format='csv', q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                <a th:href="@{/export/list/bc(format='xlsx', q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                <a th:href="@{/export/list/bc(format='xls', q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                    <a class="btn" th:if="${roleVal == 'achat' or roleVal == 'direction'}" th:href="@{/bc/form}">+ Nouveau bon de commande</a>
+                </div>
+                <form method="get" th:action="@{/bc}" class="filters">
+                    <div class="field">
+                        <label>Recherche</label>
+                        <input type="text" name="q" th:value="${q}" placeholder="N° BC, N° DA, fournisseur...">
+                    </div>
+                    <div class="field">
+                        <label>Statut</label>
+                        <select name="statutId">
+                            <option value="">Tous</option>
+                            <option th:each="s : ${statuts}" th:value="${s.id}" th:text="${s.val}" th:selected="${statutId != null and statutId == s.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Fournisseur</label>
+                        <select name="fournisseurId">
+                            <option value="">Tous</option>
+                            <option th:each="f : ${fournisseurs}" th:value="${f.id}" th:text="${f.nom}" th:selected="${fournisseurId != null and fournisseurId == f.id}"></option>
+                        </select>
+                    </div>
+                    <input type="hidden" name="size" th:value="${size}">
+                    <button type="submit" class="btn">Filtrer / Rechercher</button>
+                    <a class="btn btn-outline" th:href="@{/bc}">Réinitialiser</a>
+                </form>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>N° BC</th><th>Date</th><th>Demande d'achat</th><th>Fournisseur</th><th class="right">Total</th><th>Statut</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="b : ${resultats.content}">
+                            <td th:text="${lookup.num('BC-', b.id)}"></td>
+                            <td th:text="${lookup.formatDate(b.date)}"></td>
+                            <td><a th:href="@{/da/{id}(id=${b.idDemandeAchat})}" th:text="${lookup.num('DA-', b.idDemandeAchat)}"></a></td>
+                            <td th:text="${lookup.nomFournisseur(b.idFournisseur)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(lookup.totalBC(b.id))}"></td>
+                            <td><span class="badge" th:classappend="'badge-' + ${lookup.valBcStatut(b.idStatut)}" th:text="${lookup.valBcStatut(b.idStatut)}"></span></td>
+                            <td><a class="btn btn-outline btn-sm" th:href="@{/bc/{id}(id=${b.id})}">Fiche</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(resultats.content)}"><td colspan="7" class="muted">Aucun bon de commande trouvé.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" th:if="${resultats.totalPages > 1}">
+                    <a th:if="${!resultats.first}" th:href="@{/bc(page=${resultats.number - 1}, size=${resultats.size}, q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}">« Précédent</a>
+                    <span class="current" th:text="${resultats.number + 1} + ' / ' + ${resultats.totalPages}"></span>
+                    <a th:if="${!resultats.last}" th:href="@{/bc(page=${resultats.number + 1}, size=${resultats.size}, q=${q}, statutId=${statutId}, fournisseurId=${fournisseurId})}">Suivant »</a>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

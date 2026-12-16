@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Fiche bon de livraison')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Fiche bon de livraison')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2 th:text="${lookup.num('BL-', bl.id)}"></h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                <a th:href="@{/export/document/bl/{id}(id=${bl.id}, format='pdf')}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                <a th:href="@{/export/document/bl/{id}(id=${bl.id}, format='csv')}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                <a th:href="@{/export/document/bl/{id}(id=${bl.id}, format='xlsx')}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                <a th:href="@{/export/document/bl/{id}(id=${bl.id}, format='xls')}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                    <div class="flex">
+                        <a class="btn btn-outline btn-sm" th:href="@{/bl}">Liste des BL</a>
+                        <a class="btn btn-outline btn-sm" th:href="@{/bc/{id}(id=${bc.id})}">Fiche BC</a>
+                        <a class="btn btn-sm" th:if="${roleVal == 'magasinier' or roleVal == 'achat' or roleVal == 'direction'}"
+                           th:href="@{/br/form(blId=${bl.id})}">Saisir la réception</a>
+                    </div>
+                </div>
+                <div class="grid grid-3">
+                    <div><span class="muted small">Date de livraison</span><br><strong th:text="${lookup.formatDate(bl.date)}"></strong></div>
+                    <div><span class="muted small">Bon de commande</span><br><a th:href="@{/bc/{id}(id=${bc.id})}" th:text="${lookup.num('BC-', bc.id)}"></a></div>
+                    <div><span class="muted small">Statut BC</span><br><span class="badge" th:classappend="'badge-' + ${statutBc}" th:text="${statutBc}"></span></div>
+                    <div><span class="muted small">Fournisseur</span><br><strong th:text="${lookup.nomFournisseur(bc.idFournisseur)}"></strong></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Articles livrés</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Article</th><th class="right">Quantité livrée</th></tr></thead>
+                        <tbody>
+                        <tr th:each="d : ${details}">
+                            <td th:text="${lookup.nomArticle(d.idArticle)}"></td>
+                            <td class="right" th:text="${d.quantite}"></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Réceptions liées</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>N° BR</th><th>Date</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="r : ${brs}">
+                            <td th:text="${lookup.num('BR-', r.id)}"></td>
+                            <td th:text="${lookup.formatDate(r.date)}"></td>
+                            <td><a class="btn btn-outline btn-sm" th:href="@{/br/{id}(id=${r.id})}">Fiche</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(brs)}"><td colspan="3" class="muted">Aucune réception enregistrée pour ce BL.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

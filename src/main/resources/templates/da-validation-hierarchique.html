@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Validation hiérarchique de la DA')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Validation hiérarchique de la DA')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2 th:text="${lookup.num('DA-', da.id)}">DA-000001</h2>
+                    <a class="btn btn-outline btn-sm" th:href="@{/da/{id}(id=${da.id})}">Retour à la fiche</a>
+                </div>
+                <div class="grid grid-3">
+                    <div><span class="muted small">Demandeur</span><br><strong th:text="${lookup.nomEmploye(da.idEmploye)}"></strong></div>
+                    <div><span class="muted small">Département</span><br><strong th:text="${lookup.nomDepartement(da.idDepartement)}"></strong></div>
+                    <div><span class="muted small">Montant estimé</span><br><strong th:text="${lookup.fmtMontant(da.montant)}"></strong></div>
+                    <div><span class="muted small">Centre de coût</span><br><strong th:text="${da.centreCout != null ? da.centreCout : '-'}"></strong></div>
+                    <div><span class="muted small">Date souhaitée</span><br><strong th:text="${lookup.formatDate(da.dateSouhaitee)}"></strong></div>
+                    <div><span class="muted small">Statut actuel</span><br><span class="badge" th:classappend="'badge-' + ${statutVal}" th:text="${statutVal}"></span></div>
+                </div>
+                <p class="mt-2"><strong>Justification :</strong> <span th:text="${da.justification}"></span></p>
+            </div>
+
+            <div class="grid grid-2">
+                <div class="card">
+                    <h2>Seuils d'approbation configurés</h2>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Niveau</th><th>Libellé</th><th class="right">Montant max</th></tr></thead>
+                            <tbody>
+                            <tr th:each="s : ${seuils}">
+                                <td th:text="'N' + ${s.niveau}"></td>
+                                <td th:text="${s.libelle}"></td>
+                                <td class="right" th:text="${s.montantMax != null ? lookup.fmtMontantEntier(s.montantMax) : 'Illimité'}"></td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="muted small mt-2">Les validations inférieures sont cumulatives (paramétrable). Le créateur de la DA ne peut jamais être l'approbateur.</p>
+                </div>
+
+                <div class="card">
+                    <h2>Étapes déjà enregistrées</h2>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Niveau</th><th>Approbateur</th><th>Décision</th><th>Date</th></tr></thead>
+                            <tbody>
+                            <tr th:each="s : ${steps}">
+                                <td th:text="'N' + ${s.niveau}"></td>
+                                <td th:text="${lookup.nomEmploye(s.idApprobateur)}"></td>
+                                <td><span class="badge" th:classappend="${s.decision == 'approuve' ? 'badge-approuvee' : 'badge-rejetee'}" th:text="${s.decision}"></span></td>
+                                <td th:text="${lookup.formatDateTime(s.dateDecision)}"></td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(steps)}"><td colspan="4" class="muted">Aucune étape enregistrée.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" th:if="${statutVal == 'creee'}">
+                <h2>Décision de validation hiérarchique</h2>
+                <form method="post" th:action="@{/da/{id}/validation(id=${da.id})}">
+                    <div class="field">
+                        <label>Statut *</label>
+                        <label style="display:inline-flex;gap:6px;align-items:center;margin-right:20px;font-weight:400">
+                            <input type="radio" name="decision" value="validee" required> Valider (validee)
+                        </label>
+                        <label style="display:inline-flex;gap:6px;align-items:center;font-weight:400">
+                            <input type="radio" name="decision" value="rejetee"> Rejeter (rejetee)
+                        </label>
+                    </div>
+                    <div class="field">
+                        <label for="motif">Motif (facultatif en cas de validation, recommandé en cas de rejet)</label>
+                        <textarea id="motif" name="motif" placeholder="Motif de la décision..."></textarea>
+                    </div>
+                    <button class="btn btn-success" type="submit">Enregistrer la décision</button>
+                </form>
+            </div>
+            <div class="alert alert-warning" th:if="${statutVal != 'creee'}">
+                Cette demande est au statut « <span th:text="${statutVal}"></span> » : la validation hiérarchique n'est plus possible.
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

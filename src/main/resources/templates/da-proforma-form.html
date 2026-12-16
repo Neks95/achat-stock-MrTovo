@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Saisie proforma fournisseur')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Saisie d\'un proforma fournisseur')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div th:if="${da != null}">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 th:text="${lookup.num('DA-', da.id)} + ' — ' + ${lookup.nomDepartement(da.idDepartement)}"></h2>
+                        <a class="btn btn-outline btn-sm" th:href="@{/da/{id}(id=${da.id})}">Retour à la fiche DA</a>
+                    </div>
+                    <p class="muted">
+                        Les lignes ci-dessous sont préremplies avec les articles et les <strong>reliquats</strong> de la DA (quantité - quantité livrée).
+                        Saisissez le prix unitaire proposé par le fournisseur.
+                    </p>
+                    <p class="muted small" th:if="${priorite != null}">
+                        Priorités de la DA : prix max
+                        <strong th:text="${priorite.prix != null ? lookup.fmtMontantEntier(priorite.prix) : 'non défini'}"></strong>,
+                        livraison max <strong th:text="${priorite.delaiLivraison != null ? priorite.delaiLivraison + ' j' : 'non défini'}"></strong>,
+                        paiement min <strong th:text="${priorite.delaiPaiement != null ? priorite.delaiPaiement + ' j' : 'non défini'}"></strong>.
+                    </p>
+                </div>
+
+                <div class="alert alert-warning" th:if="${statutVal != 'validee'}">
+                    Cette DA est au statut « <span th:text="${statutVal}"></span> » : un proforma ne peut être saisi que lorsque la DA est validée.
+                </div>
+
+                <form method="post" th:action="@{/proforma/create}" th:object="${form}" th:if="${statutVal == 'validee'}">
+                    <input type="hidden" th:field="*{idDemandeAchat}">
+                    <div class="card">
+                        <h2>Informations fournisseur</h2>
+                        <div class="grid grid-3">
+                            <div class="field">
+                                <label for="idFournisseur">Fournisseur *</label>
+                                <select id="idFournisseur" th:field="*{idFournisseur}" required>
+                                    <option value="">-- Choisir un fournisseur --</option>
+                                    <option th:each="f : ${fournisseurs}" th:value="${f.id}" th:text="${f.nom}"></option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="delaiLivraison">Délai de livraison (jours) *</label>
+                                <input type="number" id="delaiLivraison" th:field="*{delaiLivraison}" min="1" step="1" required>
+                            </div>
+                            <div class="field">
+                                <label for="delaiPaiement">Délai de paiement (jours) *</label>
+                                <input type="number" id="delaiPaiement" th:field="*{delaiPaiement}" min="1" step="1" required>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h2>Détails de l'offre (reliquats de la DA)</h2>
+                        <div class="table-wrap">
+                            <table class="line-table">
+                                <thead><tr><th>Article</th><th class="right">Quantité (reliquat)</th><th>Prix unitaire (Ar) *</th><th class="right">Sous-total</th></tr></thead>
+                                <tbody>
+                                <tr th:each="l, st : ${form.lignes}">
+                                    <td>
+                                        <input type="hidden" th:field="*{lignes[__${st.index}__].idArticle}">
+                                        <span th:text="${lookup.nomArticle(l.idArticle)}"></span>
+                                    </td>
+                                    <td class="right">
+                                        <input type="number" th:field="*{lignes[__${st.index}__].quantite}" readonly style="width:90px;background:#f1f5f9">
+                                    </td>
+                                    <td>
+                                        <input type="number" min="0.01" step="0.01" required class="prix-ligne"
+                                               th:field="*{lignes[__${st.index}__].prix}" style="width:180px">
+                                    </td>
+                                    <td class="right sous-total">-</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-3 flex">
+                            <button type="submit" class="btn btn-success">Enregistrer le proforma</button>
+                            <a class="btn btn-secondary" th:href="@{/da/{id}(id=${da.id})}">Annuler</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="alert alert-error" th:if="${da == null}">
+                Aucune demande d'achat sélectionnée. <a th:href="@{/da}">Retour aux demandes d'achat</a>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

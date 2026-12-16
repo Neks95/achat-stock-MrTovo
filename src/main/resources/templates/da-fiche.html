@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Fiche demande d\'achat')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Fiche demande d\'achat')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>
+                        <span th:text="${lookup.num('DA-', da.id)}">DA-000001</span>
+                        <span class="badge" th:classappend="'badge-' + ${statutVal}" th:text="${statutVal}"></span>
+                    </h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                <a th:href="@{/export/document/da/{id}(id=${da.id}, format='pdf')}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                <a th:href="@{/export/document/da/{id}(id=${da.id}, format='csv')}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                <a th:href="@{/export/document/da/{id}(id=${da.id}, format='xlsx')}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                <a th:href="@{/export/document/da/{id}(id=${da.id}, format='xls')}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                    <a class="btn btn-outline btn-sm" th:if="${canAudit}" th:href="@{/audit(q=${lookup.num('DA-', da.id)})}">Audit</a>
+                    <div class="flex">
+                        <a class="btn btn-outline btn-sm" th:href="@{/da}">Liste des DA</a>
+                        <a class="btn btn-outline btn-sm" th:if="${statutVal == 'creee' and (roleVal == 'chef_departement' or roleVal == 'direction')}"
+                           th:href="@{/da/{id}/validation(id=${da.id})}">Validation hiérarchique</a>
+                        <form class="inline-form" th:if="${statutVal == 'validee' and (roleVal == 'magasinier' or roleVal == 'achat' or roleVal == 'direction')}"
+                              method="post" th:action="@{/da/{id}/verifier-stock(id=${da.id})}">
+                            <button type="submit" class="btn btn-success btn-sm" onclick="return confirm('Vérifier le stock disponible et livrer les quantités disponibles ?')">Vérifier le stock</button>
+                        </form>
+                        <a class="btn btn-sm" th:if="${statutVal == 'validee' and (roleVal == 'achat' or roleVal == 'direction')}"
+                           th:href="@{/da/{id}/proforma-form(id=${da.id})}">Saisir un proforma</a>
+                        <a class="btn btn-sm" th:if="${statutVal == 'validee' and (roleVal == 'achat' or roleVal == 'direction')}"
+                           th:href="@{/da/{id}/proposition(id=${da.id})}">Proposition / choix de l'offre</a>
+                        <a class="btn btn-sm" th:if="${statutVal == 'soumise' and roleVal == 'direction'}"
+                           th:href="@{/da/{id}/approbation(id=${da.id})}">Approbation Direction</a>
+                        <a class="btn btn-sm" th:if="${statutVal == 'approuvee' and (roleVal == 'achat' or roleVal == 'direction')}"
+                           th:href="@{/bc/form(daId=${da.id})}">Créer le bon de commande</a>
+                    </div>
+                </div>
+                <div class="grid grid-3">
+                    <div><span class="muted small">Demandeur</span><br><strong th:text="${lookup.nomEmploye(da.idEmploye)}"></strong></div>
+                    <div><span class="muted small">Département</span><br><strong th:text="${lookup.nomDepartement(da.idDepartement)}"></strong></div>
+                    <div><span class="muted small">Date souhaitée</span><br><strong th:text="${lookup.formatDate(da.dateSouhaitee)}"></strong></div>
+                    <div><span class="muted small">Date de création</span><br><strong th:text="${lookup.formatDateTime(da.dateCreation)}"></strong></div>
+                    <div><span class="muted small">Centre de coût</span><br><strong th:text="${da.centreCout != null ? da.centreCout : '-'}"></strong></div>
+                    <div><span class="muted small">Montant estimé</span><br><strong th:text="${lookup.fmtMontant(da.montant)}"></strong></div>
+                </div>
+                <div class="mt-2">
+                    <span class="muted small">Justification</span>
+                    <p th:text="${da.justification != null ? da.justification : '-'}"></p>
+                </div>
+                <div class="mt-3">
+                    <span class="section-title">Progression du circuit</span>
+                    <div class="workflow-strip">
+                        <span class="wf-step" th:classappend="${statutVal == 'creee' ? 'current' : (statutVal == 'validee' or statutVal == 'soumise' or statutVal == 'approuvee' or statutVal == 'fini' ? 'done' : '')}">1 · Créée</span>
+                        <span class="wf-arrow">→</span>
+                        <span class="wf-step" th:classappend="${statutVal == 'validee' ? 'current' : (statutVal == 'soumise' or statutVal == 'approuvee' or statutVal == 'fini' ? 'done' : '')}">2 · Validée hiérarchie</span>
+                        <span class="wf-arrow">→</span>
+                        <span class="wf-step" th:classappend="${statutVal == 'soumise' ? 'current' : (statutVal == 'approuvee' or statutVal == 'fini' ? 'done' : '')}">3 · Soumise (offre choisie)</span>
+                        <span class="wf-arrow">→</span>
+                        <span class="wf-step" th:classappend="${statutVal == 'approuvee' ? 'current' : (statutVal == 'fini' ? 'done' : '')}">4 · Approuvée Direction</span>
+                        <span class="wf-arrow">→</span>
+                        <span class="wf-step" th:classappend="${statutVal == 'fini' ? 'done' : ''}">5 · Finie (livrée / clôturée)</span>
+                        <span class="wf-step rejected" th:if="${statutVal == 'rejetee'}">Rejetée</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-2">
+                <div class="card">
+                    <h2>Besoins (articles)</h2>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Article</th><th class="right">Quantité</th><th class="right">Livrée</th><th class="right">Reliquat</th><th>Avancement</th></tr></thead>
+                            <tbody>
+                            <tr th:each="d : ${details}">
+                                <td th:text="${lookup.nomArticle(d.idArticle)}"></td>
+                                <td class="right" th:text="${d.quantite}"></td>
+                                <td class="right" th:text="${d.quantiteLivree}"></td>
+                                <td class="right" th:text="${d.quantite - d.quantiteLivree}"></td>
+                                <td>
+                                    <div class="progress"><div class="progress-bar" th:style="'width:' + ${d.quantite > 0 ? (d.quantiteLivree * 100 / d.quantite) : 0} + '%'"></div></div>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h2>Priorités</h2></div>
+                    <div class="grid grid-3">
+                        <div class="stat"><div class="label">Prix max (Ar)</div><div class="value" style="font-size:18px" th:text="${priorite.prix != null ? lookup.fmtMontantEntier(priorite.prix) : 'Non défini'}"></div></div>
+                        <div class="stat"><div class="label">Délai livraison max</div><div class="value" style="font-size:18px" th:text="${priorite.delaiLivraison != null ? priorite.delaiLivraison + ' j' : 'Non défini'}"></div></div>
+                        <div class="stat"><div class="label">Délai paiement min</div><div class="value" style="font-size:18px" th:text="${priorite.delaiPaiement != null ? priorite.delaiPaiement + ' j' : 'Non défini'}"></div></div>
+                    </div>
+                    <div class="flex mt-3">
+                        <a class="btn btn-outline btn-sm" th:if="${statutVal != 'fini' and statutVal != 'rejetee' and (currentUser.idEmployee == da.idEmploye or roleVal == 'achat' or roleVal == 'direction')}"
+                           th:href="@{/da/{id}/priorite-livraison(id=${da.id})}">Priorité livraison</a>
+                        <a class="btn btn-outline btn-sm" th:if="${statutVal != 'fini' and statutVal != 'rejetee' and (roleVal == 'finance' or roleVal == 'direction')}"
+                           th:href="@{/da/{id}/priorite-prix(id=${da.id})}">Priorité prix &amp; paiement</a>
+                        <a class="btn btn-outline btn-sm" th:if="${statutVal != 'fini' and statutVal != 'rejetee' and roleVal == 'direction'}"
+                           th:href="@{/da/{id}/priorite-mediateur(id=${da.id})}">Médiation des priorités</a>
+                    </div>
+                    <h3 class="mt-3">Historique des priorités</h3>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Date</th><th>Type</th><th>Valeur</th><th>Par</th></tr></thead>
+                            <tbody>
+                            <tr th:each="h : ${histPrio}">
+                                <td th:text="${lookup.formatDateTime(h.date)}"></td>
+                                <td th:text="${lookup.valTypePriorite(h.idType)}"></td>
+                                <td th:text="${h.valeur}"></td>
+                                <td th:text="${lookup.nomEmploye(h.idEmployee)}"></td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(histPrio)}"><td colspan="4" class="muted">Aucun historique de priorité.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Historique des statuts</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Date</th><th>Statut</th><th>Motif</th></tr></thead>
+                        <tbody>
+                        <tr th:each="h : ${historique}">
+                            <td th:text="${lookup.formatDateTime(h.date)}"></td>
+                            <td><span class="badge" th:classappend="'badge-' + ${lookup.valDaStatut(h.idStatut)}" th:text="${lookup.valDaStatut(h.idStatut)}"></span></td>
+                            <td th:text="${h.motif != null ? h.motif : '-'}"></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Workflow d'approbation (étapes)</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Niveau</th><th>Approbateur</th><th>Décision</th><th>Date</th><th>Motif</th></tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${steps}">
+                            <td th:text="'N' + ${s.niveau}"></td>
+                            <td th:text="${lookup.nomEmploye(s.idApprobateur)}"></td>
+                            <td><span class="badge" th:classappend="${s.decision == 'approuve' ? 'badge-approuvee' : 'badge-rejetee'}" th:text="${s.decision}"></span></td>
+                            <td th:text="${lookup.formatDateTime(s.dateDecision)}"></td>
+                            <td th:text="${s.motif != null ? s.motif : '-'}"></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(steps)}"><td colspan="5" class="muted">Aucune étape d'approbation enregistrée.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Proformas fournisseurs</h2>
+                    <a class="btn btn-outline btn-sm" th:if="${statutVal == 'validee' and (roleVal == 'achat' or roleVal == 'direction')}"
+                       th:href="@{/da/{id}/proforma-form(id=${da.id})}">+ Saisir un proforma</a>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>N°</th><th>Fournisseur</th><th class="right">Délai livraison</th><th class="right">Délai paiement</th><th class="right">Total</th><th>Statut</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${proformas}">
+                            <td><a th:href="@{/proforma/{id}(id=${p.id})}" th:text="${lookup.num('PF-', p.id)}"></a></td>
+                            <td th:text="${lookup.nomFournisseur(p.idFournisseur)}"></td>
+                            <td class="right" th:text="${p.delaiLivraison} + ' j'"></td>
+                            <td class="right" th:text="${p.delaiPaiement} + ' j'"></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(lookup.totalProforma(p.id))}"></td>
+                            <td><span class="badge" th:classappend="'badge-' + ${lookup.valProformaStatut(p.idStatut)}" th:text="${lookup.valProformaStatut(p.idStatut)}"></span></td>
+                            <td><a class="btn btn-outline btn-sm" th:href="@{/proforma/{id}(id=${p.id})}">Fiche</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(proformas)}"><td colspan="7" class="muted">Aucun proforma saisi pour cette DA.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Bons de commande liés</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>N° BC</th><th>Date</th><th>Fournisseur</th><th class="right">Total</th><th>Statut</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="b : ${bcs}">
+                            <td th:text="${lookup.num('BC-', b.id)}"></td>
+                            <td th:text="${lookup.formatDate(b.date)}"></td>
+                            <td th:text="${lookup.nomFournisseur(b.idFournisseur)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(lookup.totalBC(b.id))}"></td>
+                            <td><span class="badge" th:classappend="'badge-' + ${lookup.valBcStatut(b.idStatut)}" th:text="${lookup.valBcStatut(b.idStatut)}"></span></td>
+                            <td><a class="btn btn-outline btn-sm" th:href="@{/bc/{id}(id=${b.id})}">Fiche</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(bcs)}"><td colspan="6" class="muted">Aucun bon de commande.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

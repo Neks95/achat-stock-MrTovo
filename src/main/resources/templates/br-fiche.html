@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Fiche bon de réception')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Fiche bon de réception')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2 th:text="${lookup.num('BR-', br.id)}"></h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                <a th:href="@{/export/document/br/{id}(id=${br.id}, format='pdf')}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                <a th:href="@{/export/document/br/{id}(id=${br.id}, format='csv')}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                <a th:href="@{/export/document/br/{id}(id=${br.id}, format='xlsx')}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                <a th:href="@{/export/document/br/{id}(id=${br.id}, format='xls')}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                    <div class="flex">
+                        <a class="btn btn-outline btn-sm" th:href="@{/br}">Liste des BR</a>
+                        <a class="btn btn-outline btn-sm" th:href="@{/bc/{id}(id=${bc.id})}">Fiche BC</a>
+                        <a class="btn btn-outline btn-sm" th:href="@{/bl/{id}(id=${bl.id})}">Fiche BL</a>
+                        <a class="btn btn-outline btn-sm" th:href="@{/facture/form(idBR=${br.id})}">Établir une facture</a>
+                    </div>
+                </div>
+                <div class="grid grid-3">
+                    <div><span class="muted small">Date de réception</span><br><strong th:text="${lookup.formatDate(br.date)}"></strong></div>
+                    <div><span class="muted small">Bon de commande</span><br><a th:href="@{/bc/{id}(id=${bc.id})}" th:text="${lookup.num('BC-', bc.id)}"></a></div>
+                    <div><span class="muted small">Bon de livraison</span><br><a th:href="@{/bl/{id}(id=${bl.id})}" th:text="${lookup.num('BL-', bl.id)}"></a></div>
+                    <div><span class="muted small">Fournisseur</span><br><strong th:text="${lookup.nomFournisseur(bc.idFournisseur)}"></strong></div>
+                    <div><span class="muted small">Statut BC</span><br><span class="badge" th:classappend="'badge-' + ${lookup.valBcStatut(bc.idStatut)}" th:text="${lookup.valBcStatut(bc.idStatut)}"></span></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Lignes de réception et retours fournisseur</h2>
+                <p class="muted small">Cliquez sur « Bon de retour » pour ouvrir la fenêtre de saisie d'un retour sur une ligne. Seules les quantités non encore retournées sont acceptées.</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>Article</th><th class="right">Reçu</th><th class="right">Accepté (disponible)</th>
+                            <th class="right">Refusé (quarantaine)</th><th class="right">Retourné</th><th class="right">Restant à retourner</th>
+                            <th>Statut ligne</th><th>Retours</th><th>Action</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="d : ${details}" th:id="'detail-' + ${d.id}">
+                            <td th:text="${lookup.nomArticle(d.idArticle)}"></td>
+                            <td class="right" th:text="${d.quantite}"></td>
+                            <td class="right" th:text="${d.quantiteAcceptee}"></td>
+                            <td class="right" th:text="${d.quantiteRefusee}"></td>
+                            <td class="right" th:text="${retourneParDetail[d.id]}"></td>
+                            <td class="right"><strong th:text="${restantParDetail[d.id]}"></strong></td>
+                            <td>
+                                <span class="badge" th:classappend="'badge-' + ${lookup.valReceptionStatut(d.idStatut)}" th:text="${lookup.valReceptionStatut(d.idStatut)}"></span>
+                            </td>
+                            <td>
+                                <div th:each="r : ${retoursParDetail[d.id]}" class="small">
+                                    <span th:text="${lookup.formatDate(r.date)}"></span> :
+                                    <strong th:text="${r.quantite}"></strong> —
+                                    <span th:text="${r.motif}"></span>
+                                </div>
+                                <span class="muted small" th:if="${#lists.isEmpty(retoursParDetail[d.id])}">Aucun</span>
+                            </td>
+                            <td>
+                                <button type="button" class="btn btn-warning btn-sm"
+                                        th:if="${restantParDetail[d.id] > 0 and (roleVal == 'magasinier' or roleVal == 'achat' or roleVal == 'direction')}"
+                                        th:attr="data-detail-id=${d.id}, data-article=${lookup.nomArticle(d.idArticle)}, data-max=${restantParDetail[d.id]}"
+                                        onclick="openRetour(this)">Bon de retour</button>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${!#lists.isEmpty(avoirs)}">
+                <h2>Avoirs fournisseurs générés</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>N° Avoir</th><th>Date</th><th class="right">Montant HT</th><th class="right">TVA</th><th class="right">TTC</th><th>Motif</th></tr></thead>
+                        <tbody>
+                        <tr th:each="a : ${avoirs}">
+                            <td th:text="${a.numero}"></td>
+                            <td th:text="${lookup.formatDate(a.date)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(a.montantHT)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(a.montantTVA)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(a.montantTTC)}"></td>
+                            <td th:text="${a.motif}"></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<dialog id="retourDialog">
+    <div class="dialog-header">Bon de retour fournisseur</div>
+    <form method="post" id="retourForm">
+        <div class="dialog-body">
+            <p><strong>Ligne BR :</strong> <span id="retourArticle"></span></p>
+            <div class="field">
+                <label for="retourQte">Quantité retournée * (max : <span id="retourMax"></span>)</label>
+                <input type="number" id="retourQte" name="quantite" min="1" step="1" required>
+            </div>
+            <div class="field">
+                <label for="retourDate">Date du retour</label>
+                <input type="date" id="retourDate" name="date">
+            </div>
+            <div class="field">
+                <label for="retourMotif">Motif *</label>
+                <textarea id="retourMotif" name="motif" required placeholder="Ex : produit endommagé, non conforme, surplus..."></textarea>
+            </div>
+            <p class="muted small">Le retour crée une sortie de stock tracée (quarantaine en priorité, sinon disponible). La quantité retournée redevient à livrer sur le bon de commande.</p>
+        </div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('retourDialog').close()">Annuler</button>
+            <button type="submit" class="btn btn-warning">Enregistrer le bon de retour</button>
+        </div>
+    </form>
+</dialog>
+
+<script>
+function openRetour(btn) {
+    const id = btn.getAttribute('data-detail-id');
+    const article = btn.getAttribute('data-article');
+    const max = btn.getAttribute('data-max');
+    const form = document.getElementById('retourForm');
+    form.action = '/br/detail/' + id + '/retour';
+    document.getElementById('retourArticle').textContent = article;
+    document.getElementById('retourMax').textContent = max;
+    const qte = document.getElementById('retourQte');
+    qte.max = max;
+    qte.value = 1;
+    document.getElementById('retourMotif').value = '';
+    document.getElementById('retourDate').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('retourDialog').showModal();
+}
+</script>
+</body>
+</html>

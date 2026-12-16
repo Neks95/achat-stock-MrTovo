@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Fiche facture')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Fiche facture fournisseur')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>
+                        <span th:text="${facture.numero}"></span>
+                        <span class="badge" th:classappend="'badge-' + ${statutVal}" th:text="${statutVal}"></span>
+                        <span class="badge" th:classappend="${facture.valideeFinance ? 'badge-approuvee' : 'badge-bloquee'}"
+                              th:text="${facture.valideeFinance ? 'Validée finance' : 'Non validée / à résoudre'}"></span>
+                    </h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                <a th:href="@{/export/document/facture/{id}(id=${facture.id}, format='pdf')}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                <a th:href="@{/export/document/facture/{id}(id=${facture.id}, format='csv')}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                <a th:href="@{/export/document/facture/{id}(id=${facture.id}, format='xlsx')}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                <a th:href="@{/export/document/facture/{id}(id=${facture.id}, format='xls')}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                    <div class="flex">
+                        <a class="btn btn-outline btn-sm" th:href="@{/facture}">Liste des factures</a>
+                        <a class="btn btn-outline btn-sm" th:if="${br != null}" th:href="@{/br/{id}(id=${br.id})}">Fiche BR</a>
+                        <a class="btn btn-outline btn-sm" th:if="${bc != null}" th:href="@{/bc/{id}(id=${bc.id})}">Fiche BC</a>
+                        <a class="btn btn-sm" th:if="${facture.valideeFinance and statutVal != 'payee' and statutVal != 'bloquee' and (roleVal == 'finance' or roleVal == 'direction')}"
+                           th:href="@{/paiement/form(idFacture=${facture.id})}">Enregistrer un paiement</a>
+                    </div>
+                </div>
+                <div class="grid grid-3">
+                    <div><span class="muted small">Date</span><br><strong th:text="${lookup.formatDate(facture.date)}"></strong></div>
+                    <div><span class="muted small">Bon de réception</span><br><a th:href="@{/br/{id}(id=${facture.idBR})}" th:text="${lookup.num('BR-', facture.idBR)}"></a></div>
+                    <div><span class="muted small">Bon de commande</span><br><span th:text="${bc != null ? lookup.num('BC-', bc.id) : '-'}"></span></div>
+                    <div><span class="muted small">Fournisseur</span><br><strong th:text="${fournisseur != null ? fournisseur.nom : '-'}"></strong></div>
+                    <div><span class="muted small">Taux TVA historisé</span><br><strong th:text="${facture.tauxTVA} + ' %'"></strong></div>
+                    <div><span class="muted small">Validée par la finance</span><br>
+                        <strong th:text="${facture.valideeFinance ? 'Oui' : 'Non'}"></strong>
+                        <span class="muted small" th:if="${facture.dateValidation != null}" th:text="' (' + ${lookup.formatDateTime(facture.dateValidation)} + ')'"></span>
+                    </div>
+                </div>
+                <div class="grid grid-3 mt-3">
+                    <div class="stat"><div class="label">Montant HT</div><div class="value" style="font-size:19px" th:text="${lookup.fmtMontant(facture.montantHT)}"></div></div>
+                    <div class="stat"><div class="label">Montant TVA</div><div class="value" style="font-size:19px" th:text="${lookup.fmtMontant(facture.montantTVA)}"></div></div>
+                    <div class="stat"><div class="label">Montant TTC</div><div class="value" style="font-size:19px" th:text="${lookup.fmtMontant(facture.montantTTC)}"></div></div>
+                </div>
+                <div class="grid grid-2 mt-2">
+                    <div class="stat"><div class="label">Total payé</div><div class="value" style="font-size:19px;color:#1e8449" th:text="${lookup.fmtMontant(totalPaye)}"></div></div>
+                    <div class="stat"><div class="label">Reste à payer</div><div class="value" style="font-size:19px;color:#b9770e" th:text="${lookup.fmtMontant(resteAPayer)}"></div></div>
+                </div>
+                <div class="alert alert-warning mt-3" th:if="${facture.motifException != null}">
+                    <strong>Rapprochement / exception :</strong> <span th:text="${facture.motifException}"></span>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Rapprochement à trois pièces (BC / réception acceptée / facture)</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>Article</th><th class="right">Qté commandée BC</th><th class="right">Prix unitaire BC</th>
+                            <th class="right">Qté acceptée nette</th><th class="right">Qté facturée</th>
+                            <th class="right">Prix unitaire facturé HT</th><th class="right">Prix TVA unit.</th>
+                            <th class="right">Prix TTC unit.</th><th class="right">Sous-total HT</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="d : ${details}">
+                            <td th:text="${lookup.nomArticle(d.idArticle)}"></td>
+                            <td class="right" th:text="${qteBCMap[d.idArticle] != null ? qteBCMap[d.idArticle] : '-'}"></td>
+                            <td class="right">
+                                <span th:if="${prixBCMap[d.idArticle] != null}" th:text="${lookup.fmtMontant(prixBCMap[d.idArticle])}"></span>
+                                <span th:if="${prixBCMap[d.idArticle] == null}">-</span>
+                            </td>
+                            <td class="right" th:text="${accepteMap[d.idArticle] != null ? accepteMap[d.idArticle] : '-'}"></td>
+                            <td class="right" th:text="${d.quantite}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(d.prixHT)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(d.prixTVA)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(d.prixTTC)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(lookup.sousTotal(d.prixHT, d.quantite))}"></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${!facture.valideeFinance or statutVal == 'bloquee'}">
+                <h2>Résolution du litige (Finance)</h2>
+                <p class="muted">Facture bloquée hors tolérance : la finance peut autoriser une exception motivée après analyse du litige.</p>
+                <form method="post" th:action="@{/facture/{id}/autoriser(id=${facture.id})}" th:if="${roleVal == 'finance' or roleVal == 'direction'}">
+                    <div class="field">
+                        <label for="motif">Motif de l'exception *</label>
+                        <textarea id="motif" name="motif" required placeholder="Justification de l'autorisation exceptionnelle..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-warning" onclick="return confirm('Autoriser exceptionnellement cette facture et la rendre payable ?')">Autoriser l'exception motivée</button>
+                </form>
+                <p class="muted small" th:if="${roleVal != 'finance' and roleVal != 'direction'}">Seul le service finance (ou la direction) peut autoriser cette exception.</p>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Paiements de la facture</h2>
+                    <a class="btn btn-sm" th:if="${facture.valideeFinance and statutVal != 'payee' and statutVal != 'bloquee' and (roleVal == 'finance' or roleVal == 'direction')}"
+                       th:href="@{/paiement/form(idFacture=${facture.id})}">+ Enregistrer un paiement</a>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>N° Paiement</th><th>Date</th><th>Type</th><th class="right">Montant</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${paiements}">
+                            <td th:text="${lookup.num('PAY-', p.id)}"></td>
+                            <td th:text="${lookup.formatDate(p.date)}"></td>
+                            <td th:text="${lookup.valTypePaiement(p.idTypePaiement)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(p.montant)}"></td>
+                            <td><a class="btn btn-outline btn-sm" th:href="@{/paiement/{id}(id=${p.id})}">Fiche</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(paiements)}"><td colspan="5" class="muted">Aucun paiement enregistré pour cette facture.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

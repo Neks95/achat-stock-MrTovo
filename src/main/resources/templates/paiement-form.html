@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Saisie paiement')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Saisie d\'un paiement')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div th:if="${facture == null}">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Factures validées en attente de règlement</h2>
+                        <a class="btn btn-outline btn-sm" th:href="@{/paiement}">Liste des paiements</a>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>N° Facture</th><th>Date</th><th>Fournisseur</th><th class="right">TTC</th><th class="right">Reste à payer</th><th>Statut</th><th></th></tr></thead>
+                            <tbody>
+                            <tr th:each="f : ${facturesPayables}">
+                                <td th:text="${f.numero}"></td>
+                                <td th:text="${lookup.formatDate(f.date)}"></td>
+                                <td th:text="${lookup.nomFournisseur(lookup.fournisseurDeFacture(f.id))}"></td>
+                                <td class="right" th:text="${lookup.fmtMontantEntier(f.montantTTC)}"></td>
+                                <td class="right" th:text="${lookup.fmtMontantEntier(lookup.resteAPayer(f.id))}"></td>
+                                <td><span class="badge" th:classappend="'badge-' + ${lookup.valFactureStatut(f.idStatut)}" th:text="${lookup.valFactureStatut(f.idStatut)}"></span></td>
+                                <td><a class="btn btn-sm" th:href="@{/paiement/form(idFacture=${f.id})}">Payer</a></td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(facturesPayables)}"><td colspan="7" class="muted">Aucune facture validée en attente de paiement.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div th:if="${facture != null}">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 th:text="'Paiement de la facture ' + ${facture.numero}"></h2>
+                        <a class="btn btn-outline btn-sm" th:href="@{/facture/{id}(id=${facture.id})}">Fiche facture</a>
+                    </div>
+                    <div class="grid grid-4">
+                        <div class="stat"><div class="label">Montant TTC</div><div class="value" style="font-size:18px" th:text="${lookup.fmtMontantEntier(facture.montantTTC)}"></div></div>
+                        <div class="stat"><div class="label">Déjà payé</div><div class="value" style="font-size:18px" th:text="${lookup.fmtMontantEntier(totalPaye)}"></div></div>
+                        <div class="stat"><div class="label">Reste à payer</div><div class="value" style="font-size:18px;color:#b9770e" th:text="${lookup.fmtMontantEntier(resteAPayer)}"></div></div>
+                        <div class="stat"><div class="label">Statut facture</div><div class="value" style="font-size:18px" th:text="${lookup.valFactureStatut(facture.idStatut)}"></div></div>
+                    </div>
+                </div>
+
+                <form method="post" th:action="@{/paiement/create}" th:object="${form}">
+                    <input type="hidden" th:field="*{idFacture}">
+                    <div class="card">
+                        <h2>Informations du paiement</h2>
+                        <div class="grid grid-2">
+                            <div class="field">
+                                <label for="date">Date du paiement *</label>
+                                <input type="date" id="date" th:field="*{date}" required>
+                            </div>
+                            <div class="field">
+                                <label for="montant">Montant (Ar) *</label>
+                                <input type="number" id="montant" th:field="*{montant}" min="0.01" step="0.01" required>
+                            </div>
+                            <div class="field">
+                                <label for="idTypePaiement">Type de paiement *</label>
+                                <select id="idTypePaiement" th:field="*{idTypePaiement}" required>
+                                    <option value="">-- Choisir --</option>
+                                    <option th:each="t : ${types}" th:value="${t.id}" th:text="${t.val} + ' — ' + ${t.desce}"></option>
+                                </select>
+                            </div>
+                        </div>
+                        <p class="muted small">Un paiement peut être partiel. Si le total payé atteint le montant TTC, la facture passe automatiquement en statut « payee », sinon « partiellement_payee ».</p>
+                        <div class="mt-3">
+                            <button type="submit" class="btn btn-success">Enregistrer le paiement</button>
+                            <a class="btn btn-secondary" th:href="@{/facture/{id}(id=${facture.id})}">Annuler</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

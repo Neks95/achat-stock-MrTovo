@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Paiements')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Paiements fournisseurs')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Liste des paiements</h2>
+                    <details class="export-menu">
+                        <summary class="btn btn-outline btn-sm">Exporter</summary>
+                        <div class="export-menu-panel">
+                <a th:href="@{/export/list/paiement(format='pdf', q=${q}, factureId=${factureId}, typeId=${typeId})}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
+                <a th:href="@{/export/list/paiement(format='csv', q=${q}, factureId=${factureId}, typeId=${typeId})}"><span class="export-fmt csv">CSV</span> Fichier CSV</a>
+                <a th:href="@{/export/list/paiement(format='xlsx', q=${q}, factureId=${factureId}, typeId=${typeId})}"><span class="export-fmt xlsx">XLSX</span> Excel (.xlsx)</a>
+                <a th:href="@{/export/list/paiement(format='xls', q=${q}, factureId=${factureId}, typeId=${typeId})}"><span class="export-fmt xls">XLS</span> Excel (.xls)</a>
+                        </div>
+                    </details>
+                    <a class="btn" th:if="${roleVal == 'finance' or roleVal == 'direction'}" th:href="@{/paiement/form}">+ Nouveau paiement</a>
+                </div>
+                <form method="get" th:action="@{/paiement}" class="filters">
+                    <div class="field">
+                        <label>Recherche</label>
+                        <input type="text" name="q" th:value="${q}" placeholder="N° paiement, N° facture, type...">
+                    </div>
+                    <div class="field">
+                        <label>Facture</label>
+                        <select name="factureId">
+                            <option value="">Toutes</option>
+                            <option th:each="f : ${factures}" th:value="${f.id}" th:text="${f.numero}" th:selected="${factureId != null and factureId == f.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Type de paiement</label>
+                        <select name="typeId">
+                            <option value="">Tous</option>
+                            <option th:each="t : ${types}" th:value="${t.id}" th:text="${t.val}" th:selected="${typeId != null and typeId == t.id}"></option>
+                        </select>
+                    </div>
+                    <input type="hidden" name="size" th:value="${size}">
+                    <button type="submit" class="btn">Filtrer / Rechercher</button>
+                    <a class="btn btn-outline" th:href="@{/paiement}">Réinitialiser</a>
+                </form>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>N° Paiement</th><th>Date</th><th>Facture</th><th>Type de paiement</th><th class="right">Montant</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${resultats.content}">
+                            <td th:text="${lookup.num('PAY-', p.id)}"></td>
+                            <td th:text="${lookup.formatDate(p.date)}"></td>
+                            <td><a th:href="@{/facture/{id}(id=${p.idFacture})}" th:text="${lookup.numeroFacture(p.idFacture)}"></a></td>
+                            <td th:text="${lookup.valTypePaiement(p.idTypePaiement)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(p.montant)}"></td>
+                            <td><a class="btn btn-outline btn-sm" th:href="@{/paiement/{id}(id=${p.id})}">Fiche</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(resultats.content)}"><td colspan="6" class="muted">Aucun paiement trouvé.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" th:if="${resultats.totalPages > 1}">
+                    <a th:if="${!resultats.first}" th:href="@{/paiement(page=${resultats.number - 1}, size=${resultats.size}, q=${q}, factureId=${factureId}, typeId=${typeId})}">« Précédent</a>
+                    <span class="current" th:text="${resultats.number + 1} + ' / ' + ${resultats.totalPages}"></span>
+                    <a th:if="${!resultats.last}" th:href="@{/paiement(page=${resultats.number + 1}, size=${resultats.size}, q=${q}, factureId=${factureId}, typeId=${typeId})}">Suivant »</a>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

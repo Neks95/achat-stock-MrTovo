@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Tableau de bord')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Tableau de bord')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="hero">
+                <div>
+                    <h2 th:text="'Bonjour, ' + ${lookup.nomEmploye(currentUser.idEmployee)}">Bonjour</h2>
+                    <p>
+                        <span th:text="${lookup.roleLisible(currentUser.idRole)}">Rôle</span> ·
+                        <span th:text="${lookup.nomDepartement(lookup.departementDeEmploye(currentUser.idEmployee))}">Département</span> ·
+                        Voici l'état de vos achats et de votre stock aujourd'hui.
+                    </p>
+                </div>
+                <div class="hero-actions">
+                    <a class="btn btn-outline" th:if="${roleVal == 'representant_departement' or roleVal == 'chef_departement' or roleVal == 'employee' or roleVal == 'chef_service' or roleVal == 'direction'}" th:href="@{/da/form}">+ Nouvelle demande</a>
+                    <a class="btn btn-outline" th:href="@{/da}">Demandes d'achat</a>
+                    <a class="btn btn-outline" th:if="${canAudit}" th:href="@{/audit}">Journal d'audit</a>
+                </div>
+            </div>
+
+            <div class="grid grid-4">
+                <div class="stat">
+                    <div class="label">Demandes d'achat</div>
+                    <div class="value" th:text="${nbDa}">0</div>
+                    <div class="hint" th:text="${daEnAttente} + ' en cours de traitement'">0 en cours</div>
+                </div>
+                <div class="stat stat-warning">
+                    <div class="label">Bons de commande</div>
+                    <div class="value" th:text="${nbBc}">0</div>
+                    <div class="hint">Commandes fournisseurs enregistrées</div>
+                </div>
+                <div class="stat stat-success">
+                    <div class="label">Factures à régler</div>
+                    <div class="value" th:text="${nbFacturesNonReglees}">0</div>
+                    <div class="hint" th:text="${lookup.fmtMontantEntier(resteTotal)} + ' restant à payer'">0 Ar</div>
+                </div>
+                <div class="stat stat-danger">
+                    <div class="label">Alertes de stock</div>
+                    <div class="value" th:text="${nombreAlertes}">0</div>
+                    <div class="hint" th:text="${nbArticles} + ' articles référencés'">0 articles</div>
+                </div>
+            </div>
+
+            <div class="card mt-3">
+                <h2>Pipeline des demandes d'achat</h2>
+                <div class="flex" style="gap:10px">
+                    <a class="wf-step" th:href="@{/da(statutId=1)}"><span>Créées</span><strong th:text="${daParStatut['creee']}">0</strong></a>
+                    <span class="wf-arrow">→</span>
+                    <a class="wf-step" th:href="@{/da(statutId=2)}"><span>Validées</span><strong th:text="${daParStatut['validee']}">0</strong></a>
+                    <span class="wf-arrow">→</span>
+                    <a class="wf-step" th:href="@{/da(statutId=3)}"><span>Soumises</span><strong th:text="${daParStatut['soumise']}">0</strong></a>
+                    <span class="wf-arrow">→</span>
+                    <a class="wf-step done" th:href="@{/da(statutId=4)}"><span>Approuvées</span><strong th:text="${daParStatut['approuvee']}">0</strong></a>
+                    <span class="wf-arrow">→</span>
+                    <a class="wf-step done" th:href="@{/da(statutId=6)}"><span>Finies</span><strong th:text="${daParStatut['fini']}">0</strong></a>
+                    <span class="wf-arrow">|</span>
+                    <a class="wf-step rejected" th:href="@{/da(statutId=5)}"><span>Rejetées</span><strong th:text="${daParStatut['rejetee']}">0</strong></a>
+                </div>
+                <p class="muted small mt-2">Chaque étape correspond à un statut réel de la demande d'achat. Cliquez sur une étape pour filtrer la liste.</p>
+            </div>
+
+            <div class="grid grid-2">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Dernières demandes d'achat</h2>
+                        <a class="btn btn-outline btn-sm" th:href="@{/da}">Tout voir</a>
+                    </div>
+                    <div class="table-wrap" th:if="${!#lists.isEmpty(dernieresDa)}">
+                        <table>
+                            <thead><tr><th>N°</th><th>Demandeur</th><th>Département</th><th class="right">Montant</th><th>Statut</th></tr></thead>
+                            <tbody>
+                            <tr th:each="d : ${dernieresDa}">
+                                <td><a th:href="@{/da/{id}(id=${d.id})}" th:text="${lookup.num('DA-', d.id)}">DA</a></td>
+                                <td th:text="${lookup.nomEmploye(d.idEmploye)}"></td>
+                                <td th:text="${lookup.nomDepartement(d.idDepartement)}"></td>
+                                <td class="right" th:text="${lookup.fmtMontantEntier(d.montant)}"></td>
+                                <td><span class="badge" th:classappend="'badge-' + ${lookup.statutActuelDaVal(d.id)}" th:text="${lookup.statutActuelDaVal(d.id)}"></span></td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="empty-state" th:if="${#lists.isEmpty(dernieresDa)}">
+                        <div class="empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg></div>
+                        <strong>Aucune demande d'achat</strong>
+                        Créez votre première demande pour démarrer le processus.
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Alertes de stock <span class="badge badge-rejetee" th:if="${nombreAlertes > 0}" th:text="${nombreAlertes}"></span></h2>
+                        <a class="btn btn-outline btn-sm" th:href="@{/stock}">Voir le stock</a>
+                    </div>
+                    <div class="table-wrap" th:if="${!#lists.isEmpty(alertesStock)}">
+                        <table>
+                            <thead><tr><th>Article</th><th>Type</th><th class="right">Quantité</th><th>État</th></tr></thead>
+                            <tbody>
+                            <tr th:each="s : ${alertesStock}">
+                                <td th:text="${lookup.nomArticle(s.idArticle)}"></td>
+                                <td><span class="badge" th:classappend="'badge-' + ${lookup.valTypeStock(s.idTypeStock)}" th:text="${lookup.valTypeStock(s.idTypeStock)}"></span></td>
+                                <td class="right"><strong th:text="${s.nbre}"></strong></td>
+                                <td>
+                                    <span class="badge badge-rejetee" th:if="${s.nbre == 0}">Rupture</span>
+                                    <span class="badge badge-validee" th:if="${s.nbre > 0}">Stock faible</span>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="empty-state" th:if="${#lists.isEmpty(alertesStock)}">
+                        <div class="empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></div>
+                        <strong>Stocks suffisants</strong>
+                        Aucun article ne passe sous le seuil d'alerte (≤ 5 unités).
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mt-3" th:if="${dernieresAudit != null and !#lists.isEmpty(dernieresAudit)}">
+                <div class="card-header">
+                    <h2>Dernières activités auditées</h2>
+                    <a class="btn btn-outline btn-sm" th:href="@{/audit}">Journal d'audit complet</a>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Référence</th><th>Libellé</th><th>État</th></tr></thead>
+                        <tbody>
+                        <tr th:each="a : ${dernieresAudit}">
+                            <td th:text="${lookup.formatDateTime(a.dateAction)}"></td>
+                            <td th:text="${a.idEmploye != null ? lookup.nomEmploye(a.idEmploye) : 'Système'}"></td>
+                            <td><span class="code-chip" th:text="${a.action}"></span></td>
+                            <td th:text="${a.reference}"></td>
+                            <td th:text="${a.libelle}"></td>
+                            <td>
+                                <span class="small muted" th:if="${a.etatAvant != null}" th:text="${a.etatAvant} + ' → '"></span>
+                                <span class="badge" th:if="${a.etatApres != null}" th:classappend="'badge-' + ${a.etatApres}" th:text="${a.etatApres}"></span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card mt-3">
+                <h2>Accès rapides selon votre rôle</h2>
+                <div class="flex">
+                    <a class="btn btn-outline" th:if="${roleVal == 'representant_departement' or roleVal == 'chef_departement' or roleVal == 'employee' or roleVal == 'chef_service'}" th:href="@{/da/form}">Exprimer un besoin</a>
+                    <a class="btn btn-outline" th:if="${roleVal == 'chef_departement' or roleVal == 'direction'}" th:href="@{/da}">Valider les demandes créées</a>
+                    <a class="btn btn-outline" th:if="${roleVal == 'magasinier' or roleVal == 'achat' or roleVal == 'direction'}" th:href="@{/da/verifier-stock}">Vérifier le stock d'une DA</a>
+                    <a class="btn btn-outline" th:if="${roleVal == 'achat' or roleVal == 'direction'}" th:href="@{/proforma}">Comparer les proformas</a>
+                    <a class="btn btn-outline" th:if="${roleVal == 'achat' or roleVal == 'direction'}" th:href="@{/bc}">Bons de commande</a>
+                    <a class="btn btn-outline" th:if="${roleVal == 'magasinier' or roleVal == 'achat' or roleVal == 'direction'}" th:href="@{/br/form}">Réceptionner une livraison</a>
+                    <a class="btn btn-outline" th:if="${roleVal == 'finance' or roleVal == 'direction'}" th:href="@{/facture}">Contrôler les factures</a>
+                    <a class="btn btn-outline" th:if="${roleVal == 'finance' or roleVal == 'direction'}" th:href="@{/paiement/form}">Enregistrer un paiement</a>
+                    <a class="btn btn-outline" th:if="${roleVal == 'direction'}" th:href="@{/da}">Médier / approuver</a>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>
