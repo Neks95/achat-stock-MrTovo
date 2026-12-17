@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Suivi financier')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Suivi financier · DG & Finance')}"></header>
+        <section class="content finance-page">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card finance-topbar">
+                <div>
+                    <h2>Tableau de bord financier</h2>
+                    <p class="muted small">
+                        <span th:text="${dashboard.libellePeriode}">Période</span> ·
+                        <span th:text="${dashboard.nbOperations}">0</span> opération(s) ·
+                        <span th:text="${dashboard.nbFactures}">0</span> facture(s)
+                    </p>
+                </div>
+                <div class="flex">
+                    <a class="btn btn-outline btn-sm" th:href="@{/facture}">Factures</a>
+                    <a class="btn btn-outline btn-sm" th:href="@{/paiement}">Paiements</a>
+                    <a class="btn btn-outline btn-sm" th:href="@{/bc}">Bons de commande</a>
+                    <a class="btn btn-outline btn-sm" th:if="${canAudit}" th:href="@{/audit}">Journal d'audit</a>
+                </div>
+            </div>
+
+            <div class="card finance-filter-card">
+                <form method="get" th:action="@{/finance}" class="filters finance-filters">
+                    <div class="field">
+                        <label for="f-periode">Période</label>
+                        <select id="f-periode" name="periode">
+                            <option value="annee" th:selected="${periode == 'annee'}">Année en cours</option>
+                            <option value="semestre" th:selected="${periode == 'semestre'}">Semestre en cours</option>
+                            <option value="trimestre" th:selected="${periode == 'trimestre'}">Trimestre en cours</option>
+                            <option value="mois" th:selected="${periode == 'mois'}">Mois en cours</option>
+                            <option value="jour" th:selected="${periode == 'jour'}">Jour (aujourd'hui)</option>
+                            <option value="personnalise" th:selected="${periode == 'personnalise'}">Période personnalisée</option>
+                            <option value="tout" th:selected="${periode == 'tout'}">Toutes périodes</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="f-debut">Du</label>
+                        <input id="f-debut" type="date" name="dateDebut" th:value="${dateDebut}">
+                    </div>
+                    <div class="field">
+                        <label for="f-fin">Au</label>
+                        <input id="f-fin" type="date" name="dateFin" th:value="${dateFin}">
+                    </div>
+                    <div class="field">
+                        <label for="f-granularite">Granularité</label>
+                        <select id="f-granularite" name="granularite">
+                            <option value="jour" th:selected="${granularite == 'jour'}">Jour</option>
+                            <option value="mois" th:selected="${granularite == 'mois'}">Mois</option>
+                            <option value="trimestre" th:selected="${granularite == 'trimestre'}">Trimestre</option>
+                            <option value="semestre" th:selected="${granularite == 'semestre'}">Semestre</option>
+                            <option value="annee" th:selected="${granularite == 'annee'}">Année</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="f-departement">Département</label>
+                        <select id="f-departement" name="idDepartement">
+                            <option value="">Tous</option>
+                            <option th:each="d : ${departements}" th:value="${d.id}" th:text="${d.nom}"
+                                    th:selected="${idDepartement != null and idDepartement == d.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="f-fournisseur">Fournisseur</label>
+                        <select id="f-fournisseur" name="idFournisseur">
+                            <option value="">Tous</option>
+                            <option th:each="f : ${fournisseurs}" th:value="${f.id}" th:text="${f.nom}"
+                                    th:selected="${idFournisseur != null and idFournisseur == f.id}"></option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="f-type">Type d'opération</label>
+                        <select id="f-type" name="typeOperation">
+                            <option value="">Tous</option>
+                            <option value="ENGAGEMENT" th:selected="${typeOperation == 'ENGAGEMENT'}">Engagements (BC)</option>
+                            <option value="FACTURE" th:selected="${typeOperation == 'FACTURE'}">Factures (achats)</option>
+                            <option value="PAIEMENT" th:selected="${typeOperation == 'PAIEMENT'}">Paiements</option>
+                            <option value="AVOIR" th:selected="${typeOperation == 'AVOIR'}">Avoirs</option>
+                        </select>
+                    </div>
+                    <div class="filter-actions">
+                        <button type="submit" class="btn">Filtrer</button>
+                        <a class="btn btn-outline" th:href="@{/finance}">Réinitialiser</a>
+                    </div>
+                </form>
+            </div>
+
+            <div class="grid grid-5">
+                <div class="stat stat-compact">
+                    <div class="label">Engagements</div>
+                    <div class="value" th:text="${lookup.fmtMontantEntier(dashboard.totalEngagements)}">0 Ar</div>
+                    <div class="hint">Bons de commande émis</div>
+                </div>
+                <div class="stat stat-compact stat-teal">
+                    <div class="label">Achats</div>
+                    <div class="value" th:text="${lookup.fmtMontantEntier(dashboard.totalAchats)}">0 Ar</div>
+                    <div class="hint" th:text="${dashboard.nbFactures} + ' facture(s)'">0 facture(s)</div>
+                </div>
+                <div class="stat stat-compact stat-warning">
+                    <div class="label">Dépenses nettes</div>
+                    <div class="value" th:text="${lookup.fmtMontantEntier(dashboard.totalDepenses)}">0 Ar</div>
+                    <div class="hint" th:text="'Avoirs : ' + ${lookup.fmtMontantEntier(dashboard.totalAvoirs)}">Avoirs : 0 Ar</div>
+                </div>
+                <div class="stat stat-compact stat-success">
+                    <div class="label">Paiements effectués</div>
+                    <div class="value" th:text="${lookup.fmtMontantEntier(dashboard.totalPaiements)}">0 Ar</div>
+                    <div class="hint">Décaissements</div>
+                </div>
+                <div class="stat stat-compact stat-danger">
+                    <div class="label">Paiements en attente</div>
+                    <div class="value" th:text="${lookup.fmtMontantEntier(dashboard.paiementsEnAttente)}">0 Ar</div>
+                    <div class="hint">Restant à payer</div>
+                </div>
+            </div>
+
+            <div class="card mt-3">
+                <div class="card-header">
+                    <div>
+                        <h2>Dépenses par département vs budget</h2>
+                        <p class="muted small" style="margin:3px 0 0">Exercice <span th:text="${dashboard.anneeBudget}">2026</span> · montants en Ar</p>
+                    </div>
+                </div>
+                <div class="chart-wrap chart-wrap-sm">
+                    <canvas id="chart-budget" aria-label="Dépenses réelles et budget prévisionnel par département" role="img"></canvas>
+                    <div id="empty-budget" class="chart-empty" hidden>Aucune donnée à afficher sur cette période.</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Dépenses par département</h2>
+                </div>
+                <div class="table-wrap" th:if="${!#lists.isEmpty(dashboard.departements)}">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>Département</th>
+                            <th class="right">Dépenses nettes</th>
+                            <th class="right">Budget</th>
+                            <th class="right">Écart</th>
+                            <th>Consommation</th>
+                            <th>Statut</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="d : ${dashboard.departements}">
+                            <td><strong th:text="${d.departement}">Département</strong></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(d.depensesNettes)}">0 Ar</td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(d.budget)}">0 Ar</td>
+                            <td class="right" th:classappend="${d.ecart.signum() < 0 ? 'text-danger' : 'text-success'}"
+                                th:text="${lookup.fmtMontantEntier(d.ecart)}">0 Ar</td>
+                            <td style="min-width:140px">
+                                <div class="flex" style="gap:7px;flex-wrap:nowrap">
+                                    <div class="progress">
+                                        <div class="progress-bar" th:classappend="${d.alerte == 'Dépassement' ? 'progress-danger' : (d.alerte == 'À surveiller' ? 'progress-warning' : '')}"
+                                             th:style="'width:' + ${d.pourcentage > 100 ? 100 : (d.pourcentage < 0 ? 0 : d.pourcentage)} + '%'"></div>
+                                    </div>
+                                    <span class="small muted" th:text="${#numbers.formatDecimal(d.pourcentage, 1, 1)} + '%'">0 %</span>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge badge-approuvee" th:if="${d.alerte == 'OK'}">OK</span>
+                                <span class="badge badge-validee" th:if="${d.alerte == 'À surveiller'}">À surveiller</span>
+                                <span class="badge badge-rejetee" th:if="${d.alerte == 'Dépassement'}">Dépassement</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="empty-state" th:if="${#lists.isEmpty(dashboard.departements)}">
+                    <strong>Aucune donnée</strong>
+                    Aucun département à afficher.
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>Suivi des fournisseurs</h2>
+                </div>
+                <div class="table-wrap" th:if="${!#lists.isEmpty(dashboard.fournisseurs)}">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>Fournisseur</th>
+                            <th class="right">Engagé</th>
+                            <th class="right">Facturé</th>
+                            <th class="right">Payé</th>
+                            <th class="right">Restant à payer</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="f : ${dashboard.fournisseurs}">
+                            <td><strong th:text="${f.fournisseur}">Fournisseur</strong></td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(f.engage)}">0 Ar</td>
+                            <td class="right" th:text="${lookup.fmtMontantEntier(f.facture)}">0 Ar</td>
+                            <td class="right text-success" th:text="${lookup.fmtMontantEntier(f.paye)}">0 Ar</td>
+                            <td class="right"><strong th:classappend="${f.reste.signum() > 0 ? 'text-danger' : 'text-success'}"
+                                th:text="${lookup.fmtMontantEntier(f.reste)}">0 Ar</strong></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="empty-state" th:if="${#lists.isEmpty(dashboard.fournisseurs)}">
+                    <strong>Aucun mouvement fournisseur</strong>
+                    Aucun résultat pour ces filtres.
+                </div>
+            </div>
+
+            <div class="card">
+                <details class="finance-history">
+                    <summary>
+                        Historique détaillé des transactions
+                        <span class="badge" th:text="${dashboard.nbOperations}">0</span>
+                    </summary>
+                    <div class="table-wrap" th:if="${!#lists.isEmpty(dashboard.operations)}">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Type</th>
+                                <th>Référence</th>
+                                <th>Fournisseur</th>
+                                <th>Département</th>
+                                <th class="right">Montant</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="op : ${dashboard.operations}">
+                                <td style="white-space:nowrap" th:text="${lookup.formatDate(op.date)}">01/01/2026</td>
+                                <td>
+                                    <span class="type-chip" th:classappend="'type-' + ${#strings.toLowerCase(op.type)}" th:text="${op.typeLibelle}">Type</span>
+                                </td>
+                                <td class="small">
+                                    <a th:if="${op.type == 'FACTURE'}" th:href="@{/facture}" th:text="${op.reference}">FAC</a>
+                                    <a th:if="${op.type == 'PAIEMENT'}" th:href="@{/paiement}" th:text="${op.reference}">PAY</a>
+                                    <span th:if="${op.type == 'ENGAGEMENT' or op.type == 'AVOIR'}" th:text="${op.reference}">REF</span>
+                                </td>
+                                <td th:text="${op.fournisseur}">Fournisseur</td>
+                                <td th:text="${op.departement}">Département</td>
+                                <td class="right" style="white-space:nowrap"
+                                    th:classappend="${op.type == 'AVOIR' ? 'text-danger' : ''}"
+                                    th:text="${lookup.fmtMontantEntier(op.montant)}">0 Ar</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="empty-state" th:if="${#lists.isEmpty(dashboard.operations)}">
+                        <strong>Aucune transaction</strong>
+                        Modifiez la période ou les filtres.
+                    </div>
+                </details>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script th:src="@{/js/chart.umd.min.js}"></script>
+<script id="finance-data" type="application/json" th:utext="${dashboard.chartJson}">{"departements":{"labels":[],"depenses":[],"budgets":[]}}</script>
+<script>
+(function () {
+  var el = document.getElementById('finance-data');
+  if (!el || typeof Chart === 'undefined') return;
+  var data;
+  try { data = JSON.parse(el.textContent); } catch (e) { return; }
+
+  var dep = data.departements || { labels: [], depenses: [], budgets: [] };
+  var nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
+  function sum(arr) { return (arr || []).reduce(function (s, v) { return s + (Number(v) || 0); }, 0); }
+
+  if (sum(dep.depenses) + sum(dep.budgets) === 0) {
+    var box = document.getElementById('empty-budget');
+    if (box) box.hidden = false;
+    return;
+  }
+
+  Chart.defaults.font.family = "'Source Sans 3', 'Segoe UI', sans-serif";
+  Chart.defaults.font.size = 11.5;
+  Chart.defaults.color = '#475569';
+
+  new Chart(document.getElementById('chart-budget'), {
+    type: 'bar',
+    data: {
+      labels: dep.labels || [],
+      datasets: [
+        { label: 'Dépenses réelles', data: dep.depenses || [], backgroundColor: '#059669', borderRadius: 4, maxBarThickness: 30 },
+        { label: 'Budget prévisionnel', data: dep.budgets || [], backgroundColor: '#CBD5E1', borderRadius: 4, maxBarThickness: 30 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 10, usePointStyle: true, pointStyle: 'circle' } },
+        tooltip: {
+          callbacks: {
+            label: function (ctx) {
+              return ctx.dataset.label + ' : ' + nf.format(ctx.parsed.y || 0) + ' Ar';
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: true, grid: { color: '#EEF1F5' }, ticks: { callback: function (v) { return nf.format(v); } } }
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>
