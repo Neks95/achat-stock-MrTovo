@@ -31,6 +31,7 @@ public class FactureService {
     private final ApprobationService approbationService;
     private final LookupService lookup;
     private final AuditService auditService;
+    private final NotificationService notificationService;
 
     public FactureService(FactureRepository factureRepo, FactureDetailRepository factureDetailRepo,
                           FactureStatutRepository factureStatutRepo, TvaRepository tvaRepo,
@@ -38,7 +39,7 @@ public class FactureService {
                           BonDeRetourRepository retourRepo, BonDeCommandeRepository bcRepo,
                           BonDeCommandeDetailRepository bcDetailRepo, PaiementRepository paiementRepo,
                           ApprobationService approbationService, LookupService lookup,
-                          AuditService auditService) {
+                          AuditService auditService, NotificationService notificationService) {
         this.factureRepo = factureRepo;
         this.factureDetailRepo = factureDetailRepo;
         this.factureStatutRepo = factureStatutRepo;
@@ -52,6 +53,7 @@ public class FactureService {
         this.approbationService = approbationService;
         this.lookup = lookup;
         this.auditService = auditService;
+        this.notificationService = notificationService;
     }
 
     public Facture get(Integer id) {
@@ -291,6 +293,16 @@ public class FactureService {
         auditService.log(user, "CREATION_FACTURE", "Facture", f.getId(), f.getNumero(),
                 "Création de la facture " + f.getNumero(), null, etat,
                 "BR-" + String.format("%06d", br.getId()) + " ; " + detailsAudit);
+        if (bloquee) {
+            notificationService.notifierRoles(java.util.List.of("finance", "achat"), "FACTURE_BLOQUEE",
+                    "Facture " + f.getNumero() + " bloquée",
+                    f.getMotifException(), "/facture/" + f.getId(), f.getNumero());
+        } else {
+            notificationService.notifierRoles(java.util.List.of("finance"), "FACTURE_A_PAYER",
+                    "Facture " + f.getNumero() + " validée à payer",
+                    "Montant TTC : " + montantTTC.toPlainString() + " Ar ; rapprochement à trois pièces conforme.",
+                    "/facture/" + f.getId(), f.getNumero());
+        }
         return f.getId();
     }
 
@@ -320,6 +332,9 @@ public class FactureService {
         auditService.log(user, "AUTORISATION_EXCEPTION", "Facture", f.getId(), f.getNumero(),
                 "Autorisation d'exception motivée pour la facture " + f.getNumero(),
                 "bloquee / non validée", "impayee / validée finance", "Motif : " + motif.trim());
+        notificationService.notifierRoles(java.util.List.of("achat"), "EXCEPTION_FACTURE",
+                "Exception autorisée pour la facture " + f.getNumero(),
+                "Motif : " + motif.trim(), "/facture/" + f.getId(), f.getNumero());
     }
 
     public Page<Facture> rechercher(String q, Integer statutId, Integer fournisseurId, int page, int size) {

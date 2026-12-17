@@ -82,10 +82,18 @@ public class DocumentExportService {
                 .addMeta("Priorité prix max", pr.getPrix() != null ? lookup.fmtMontant(pr.getPrix()) : "Non définie")
                 .addMeta("Priorité délai livraison max", pr.getDelaiLivraison() != null ? pr.getDelaiLivraison() + " jour(s)" : "Non définie")
                 .addMeta("Priorité délai paiement min", pr.getDelaiPaiement() != null ? pr.getDelaiPaiement() + " jour(s)" : "Non définie");
-        d.getHeaders().addAll(List.of("Article", "Quantité", "Quantité livrée", "Reliquat"));
+        d.setLandscape(true);
+        d.getHeaders().addAll(List.of("Article / Produit", "Type", "Quantité", "Prix unitaire estimé", "Source / statut prix", "Sous-total", "Livré stock", "Reçu fournisseur accepté", "Reliquat réel"));
         for (DemandeAchatDetail det : daService.details(id)) {
-            d.row(lookup.nomArticle(det.getIdArticle()), det.getQuantite(), det.getQuantiteLivree(),
-                    det.getQuantite() - det.getQuantiteLivree());
+            String nom = det.getIdArticle() != null ? lookup.nomArticle(det.getIdArticle()) : det.getDesignation();
+            String type = "NOUVEAU_PRODUIT".equals(det.getTypeLigne()) ? "Hors catalogue" : "Catalogue";
+            int recuFournisseur = lookup.quantiteAccepteeFournisseurDaArticle(id, det.getIdArticle());
+            int reliquatReel = Math.max(0, det.getQuantite() - det.getQuantiteLivree() - recuFournisseur);
+            d.row(nom, type, det.getQuantite(),
+                    det.getPrixUnitaireEstime() != null ? lookup.fmtMontant(det.getPrixUnitaireEstime()) : "À valider",
+                    lookup.libelleSourcePrix(det.getSourcePrix()) + " / " + lookup.libellePrixStatut(det.getPrixStatut()),
+                    det.getMontantLigne() != null ? lookup.fmtMontant(det.getMontantLigne()) : "À valider",
+                    det.getQuantiteLivree(), recuFournisseur, reliquatReel);
         }
         d.addNote("Justification : " + (da.getJustification() == null ? "-" : da.getJustification()));
         d.addNote("Ce document est généré depuis l'application SOA Achat & Stock et reflète l'état de la demande à la date d'édition.");

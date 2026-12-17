@@ -6,11 +6,11 @@ Ce document décrit **qui fait quoi**, les statuts et le déroulement réel des 
 
 | Rôle | Responsabilités dans l'application |
 |---|---|
-| **Demandeur** (`representant_departement`, également `employee`, `chef_service`, `chef_departement`, `direction` via l'interface) | Crée une demande d'achat pour son propre département (date souhaitée, centre de coût, montant, justification, lignes d'articles) ; consulte ses demandes ; peut saisir la **priorité de livraison** (délai maximum) s'il est le créateur |
-| **Chef de département** (`chef_departement`) | Valide ou rejette hiérarchiquement une DA `creee` de son département ; peut consulter le journal d'audit |
+| **Demandeur** (`representant_departement`, également `employee`, `chef_service`, `chef_departement`, `direction` via l'interface) | Crée une demande d'achat pour son propre département (date souhaitée, centre de coût, justification, lignes articles et/ou nouveaux produits) ; consulte les prix proposés et le total estimé ; complète sa DA si le service achat le demande (`a_completer`) ; peut saisir la **priorité de livraison** s'il est le créateur |
+| **Chef de département** (`chef_departement`) | Valide ou rejette hiérarchiquement une DA `creee` ou `validee_achat` de son département ; peut consulter le journal d'audit |
 | **Chef de service** (`chef_service`) | Peut créer une DA pour son département et consulter les documents ; la validation hiérarchique est assurée par le chef de département ou la direction (étapes tracées dans `approvalStep`) |
 | **Magasinier** (`magasinier`) | Vérifie le stock disponible d'une DA `validee` (sortie de stock + quantité livrée) ; saisit les bons de livraison ; saisit les réceptions avec contrôle qualité (accepté / refusé) ; enregistre les bons de retour |
-| **Service achat** (`achat`) | Saisit les proformas fournisseurs ; compare les offres et envoie le choix de l'offre ; crée les bons de commande ; peut saisir BL, BR, factures ; consulte le journal d'audit |
+| **Service achat** (`achat`) | Valide les produits candidats et les prix estimés (création/fusion au catalogue, complément, rejet) ; gère le catalogue et les prix de référence ; saisit les proformas fournisseurs ; compare les offres et envoie le choix de l'offre ; crée les bons de commande ; peut saisir BL, BR, factures ; consulte le journal d'audit |
 | **Finance** (`finance`) | Saisit les priorités **prix et paiement** ; contrôle/valide les factures (rapprochement à trois pièces), autorise les exceptions motivées ; enregistre les paiements ; consulte le journal d'audit |
 | **Direction Générale** (`direction`) | Médie les priorités ; approuve ou rejette la DA `soumise` (décision finale) ; peut effectuer les actions des autres rôles ; consulte le journal d'audit |
 | **Employé** (`employee`) | Consultation et création de DA pour son département |
@@ -21,8 +21,10 @@ Ce document décrit **qui fait quoi**, les statuts et le déroulement réel des 
 
 | Document | Statuts | Signification |
 |---|---|---|
-| Demande d'achat | `creee` → `validee` → `soumise` → `approuvee` → `fini` | `creee` : exprimée ; `validee` : validée hiérarchiquement ; `soumise` : offre choisie, en attente de décision finale ; `approuvee` : autorisée par la Direction ; `fini` : entièrement satisfaite (stock et/ou achat) |
-| Demande d'achat (rejet) | `rejetee` | Rejetée par la hiérarchie ou la Direction (motif conservé) |
+| Demande d'achat (flux standard) | `creee` → `validee` → `soumise` → `approuvee` → `fini` | `creee` : exprimée (articles catalogue avec prix validé) ; `validee` : validée hiérarchiquement ; `soumise` : offre choisie, en attente de décision finale ; `approuvee` : autorisée par la Direction ; `fini` : entièrement satisfaite (stock et/ou achat). Les DA avec produit hors catalogue ou prix à confirmer passent d'abord par `en_validation_achat` puis `validee_achat` (voir §7) avant la validation hiérarchique. |
+| Demande d'achat (rejet) | `rejetee` | Rejetée par la hiérarchie, la Direction ou le service achat (toutes lignes rejetées) |
+| Demande d'achat (évolution prix/produits) | `en_validation_achat` → `validee_achat` (ou `a_completer` → `en_validation_achat`) | Validation achat requise si la DA contient un nouveau produit ou un prix estimé/absent ; `a_completer` : informations demandées au demandeur ; `validee_achat` : produits et prix confirmés, en attente de validation hiérarchique |
+| Produit candidat | `EN_ATTENTE` → `VALIDE` / `FUSIONNE` / `REJETE` ; `A_COMPLETER` | Produit hors catalogue en attente de qualification achat |
 | Proforma | `cree` → `choisi` | `cree` : reçu/non retenu ; `choisi` : retenu pour le BC |
 | Bon de commande | `en_attente` → `partiellement_recu` → `solde` | Recalculé à partir des quantités acceptées nettes des réceptions et retours |
 | Ligne de réception | `recu` → `retourne` | `retourne` seulement si la totalité de la ligne est retournée |
@@ -130,3 +132,57 @@ sequenceDiagram
 - Filtres disponibles : recherche libre, action, entité, utilisateur, période (date début / date fin), pagination.
 - Export PDF / CSV / XLSX / XLS respectant les filtres appliqués.
 - Raccourci depuis la fiche d'une DA : bouton **Audit** (pour les rôles autorisés).
+
+
+## 7. Flux ajouté : prix automatiques et produits hors catalogue
+
+```mermaid
+flowchart TD
+    A["Demandeur crée une DA<br/>ligne catalogue ou nouveau produit"] --> B["Proposition automatique de prix<br/>(catalogue, dernier prix, moyenne catégorie ou à valider)<br/>+ total calculé"]
+    B --> C{"Toutes les lignes catalogue<br/>avec prix validé ?"}
+    C -->|Oui| D["DA creee → validation hiérarchique<br/>(flux existant inchangé)"]
+    C -->|Non| E["DA en_validation_achat"]
+    E --> F["Service achat : validation des prix<br/>et des produits candidats"]
+    F -->|Complément demandé| G["DA a_completer<br/>→ demandeur complète → en_validation_achat"]
+    F -->|Produit validé / fusionné<br/>et prix confirmé| H["Article au catalogue créé ou lié<br/>DA validee_achat"]
+    F -->|Toutes les lignes rejetées| R["DA rejetee"]
+    H --> D
+    D -->|Suite du flux| I["validee → soumise → approuvee → fini<br/>(stock, proformas, BC, réception, facture, paiement)"]
+```
+
+### Scénario : article catalogue sans prix
+1. Demandeur sélectionne un article sans prix de référence → le système affiche « Prix à valider ».
+2. La DA est créée en `en_validation_achat` (total partiel).
+3. Le service achat saisit et valide le prix (la ligne passe `VALIDE_ACHAT` ; si l'article n'avait pas de prix de référence, il est mis à jour dans le catalogue et historisé).
+4. Quand toutes les lignes sont prêtes, la DA passe automatiquement `validee_achat`, puis suit la validation hiérarchique normale.
+
+### Scénario : nouveau produit
+1. Demandeur saisit un produit libre (désignation, description, caractéristiques, référence/lien, catégorie, unité, quantité, prix indicatif facultatif) ; un doublon exact de désignation normalisée est refusé.
+2. Un `produitCandidat` est créé (`EN_ATTENTE`) et la DA passe `en_validation_achat`.
+3. Le service achat consulte les suggestions de doublons, puis :
+   - **valide** : création de l'article au catalogue (code `ART-xxxxxx`, prix de référence, historique), liaison à la ligne, `validee_achat` ;
+   - **fusionne** avec un article existant : aucun nouvel article créé ;
+   - **demande un complément** : `a_completer`, le demandeur complète puis resoumet (`en_validation_achat`) ;
+   - **rejette** avec motif : la ligne est retirée ; si plus aucune ligne → DA `rejetee`, sinon le total est recalculé et la DA continue.
+4. Le catalogue est consultable et modifiable (prix, fiche article) sur `/articles` par le service achat / la direction ; chaque changement de prix est historisé et audité.
+
+
+## 8. Notifications par rôle
+
+| Événement | Destinataires | Lien |
+|---|---|---|
+| DA créée avec produit hors catalogue ou prix à confirmer | Service achat | `/da/{id}/validation-achat` |
+| DA créée avec prix catalogue valides | Chef de département du demandeur | `/da/{id}/validation` |
+| Complément demandé par l'achat | Demandeur (créateur) | `/da/{id}/completer` |
+| Complément fourni par le demandeur | Service achat | `/da/{id}/validation-achat` |
+| Validation achat terminée | Demandeur + chef de département | `/da/{id}` / `/da/{id}/validation` |
+| DA validée hiérarchiquement | Demandeur + magasinier | `/da/{id}` |
+| Reliquat après vérification du stock | Service achat | `/da/{id}` |
+| Offre choisie et DA soumise | Direction + demandeur | `/da/{id}/approbation` |
+| DA approuvée | Demandeur + service achat | `/bc/form?daId={id}` |
+| Bon de commande créé | Magasinier + demandeur | `/bc/{id}` |
+| Bon de livraison créé | Magasinier | `/br/form?blId={id}` |
+| Réception / article refusé en quarantaine | Demandeur, achat, magasinier | `/br/{id}` |
+| BC soldé / DA clôturée | Demandeur | `/da/{id}` |
+| Bon de retour / avoir fournisseur | Achat + finance | `/br/{id}` |
+| Facture bloquée ou à payer, paiement | Finance (+ achat selon cas) | `/facture/{id}` |

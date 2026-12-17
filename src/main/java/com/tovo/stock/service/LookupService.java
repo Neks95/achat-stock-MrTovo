@@ -295,6 +295,46 @@ public class LookupService {
         return typeMvtRepo.findById(id).map(s -> s.getVal()).orElse("");
     }
 
+    public String libelleSourcePrix(String source) {
+        if (source == null) return "-";
+        return switch (source) {
+            case "CATALOGUE" -> "Prix catalogue";
+            case "DERNIER_BC" -> "Dernier BC";
+            case "DERNIERE_FACTURE" -> "Dernière facture";
+            case "DERNIER_PROFORMA" -> "Dernier proforma";
+            case "DERNIER_PRIX" -> "Dernier prix";
+            case "MOYENNE_CATEGORIE" -> "Estimation catégorie";
+            case "SAISI_DEMANDEUR" -> "Prix indicatif saisi";
+            case "VALIDE_ACHAT" -> "Prix validé achat";
+            case "MANUEL" -> "Prix manuel";
+            case "AUCUNE" -> "Aucun prix";
+            default -> source;
+        };
+    }
+
+    public String libellePrixStatut(String statut) {
+        if (statut == null) return "-";
+        return switch (statut) {
+            case "VALIDE_CATALOGUE" -> "Prix catalogue validé";
+            case "VALIDE_ACHAT" -> "Prix validé achat";
+            case "ESTIME_A_CONFIRMER" -> "Estimation à confirmer";
+            case "A_VALIDER" -> "Prix à valider";
+            default -> statut;
+        };
+    }
+
+    public String libelleStatutCandidat(String statut) {
+        if (statut == null) return "-";
+        return switch (statut) {
+            case "EN_ATTENTE" -> "En attente";
+            case "A_COMPLETER" -> "À compléter";
+            case "VALIDE" -> "Validé";
+            case "FUSIONNE" -> "Fusionné";
+            case "REJETE" -> "Rejeté";
+            default -> statut;
+        };
+    }
+
     public String valTypePriorite(Integer id) {
         return typePrioriteRepo.findById(id).map(s -> s.getVal()).orElse("");
     }
@@ -371,6 +411,19 @@ public class LookupService {
         for (BonDeReception br : brRepo.findByIdBCOrderByDateDescIdDesc(idBC)) {
             Optional<BonDeReceptionDetail> d = brDetailRepo.findByIdBRAndIdArticle(br.getId(), idArticle);
             if (d.isPresent()) total += d.get().getQuantite();
+        }
+        return total;
+    }
+
+    /**
+     * Quantité acceptée nette reçue des fournisseurs pour un article d'une DA
+     * (somme des quantités acceptées nettes des BR de tous les BC de la DA).
+     */
+    public int quantiteAccepteeFournisseurDaArticle(Integer idDa, Integer idArticle) {
+        if (idDa == null || idArticle == null) return 0;
+        int total = 0;
+        for (BonDeCommande bc : bcRepo.findByIdDemandeAchatOrderByIdDesc(idDa)) {
+            total += quantiteAccepteeBCArticle(bc.getId(), idArticle);
         }
         return total;
     }

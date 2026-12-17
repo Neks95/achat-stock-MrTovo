@@ -37,6 +37,7 @@ public class BonReceptionService {
     private final TypeStockRepository typeStockRepo;
     private final LookupService lookup;
     private final AuditService auditService;
+    private final NotificationService notificationService;
 
     public BonReceptionService(BonDeReceptionRepository brRepo, BonDeReceptionDetailRepository brDetailRepo,
                                BonDeRetourRepository retourRepo, ReceptionStatutRepository receptionStatutRepo,
@@ -48,7 +49,7 @@ public class BonReceptionService {
                                DemandeAchatStatutRepository daStatutRepo, FactureRepository factureRepo,
                                TvaRepository tvaRepo, StockService stockService,
                                TypeStockRepository typeStockRepo, LookupService lookup,
-                               AuditService auditService) {
+                               AuditService auditService, NotificationService notificationService) {
         this.brRepo = brRepo;
         this.brDetailRepo = brDetailRepo;
         this.retourRepo = retourRepo;
@@ -68,6 +69,7 @@ public class BonReceptionService {
         this.typeStockRepo = typeStockRepo;
         this.lookup = lookup;
         this.auditService = auditService;
+        this.notificationService = notificationService;
     }
 
     public BonDeReception get(Integer id) {
@@ -153,6 +155,7 @@ public class BonReceptionService {
         brRepo.save(br);
 
         Set<Integer> vus = new HashSet<>();
+        boolean hasRefused = false;
         for (Forms.LigneBr l : lignes) {
             if (!vus.add(l.getIdArticle())) throw new IllegalArgumentException("Article en double dans la réception.");
             BonDeLivraisonDetail blDet = blDetails.get(l.getIdArticle());
@@ -175,25 +178,25 @@ public class BonReceptionService {
                         + lookup.nomArticle(l.getIdArticle()) + " ».");
             }
             int refusee = l.getQuantiteRecue() - acceptee;
-            // Contrôle du cumul reçu sur le BC (hors quantités déjà retournées)
-            int dejaRecuHorsBr = 0;
-            for (BonDeReception autre : brRepo.findByIdBCOrderByDateDescIdDesc(bc.getId())) {
-                if (autre.getId().equals(br.getId())) continue;
-                Optional<BonDeReceptionDetail> od = brDetailRepo.findByIdBRAndIdArticle(autre.getId(), l.getIdArticle());
-                if (od.isPresent()) dejaRecuHorsBr += od.get().getQuantite();
-            }
-            int dejaRetourne = 0;
+            if (refusee > 0) hasRefused = true;
+            // Contrôle du cumul accepté sur le BC : les quantités refusées (quarantaine) ne consomment pas
+            // le reliquat accepté ; un remplacement pour un article refusé est donc autorisé.
+            int accepteNetHorsBr = 0;
             for (BonDeReception autre : brRepo.findByIdBCOrderByDateDescIdDesc(bc.getId())) {
                 if (autre.getId().equals(br.getId())) continue;
                 Optional<BonDeReceptionDetail> od = brDetailRepo.findByIdBRAndIdArticle(autre.getId(), l.getIdArticle());
                 if (od.isPresent()) {
-                    dejaRetourne += retourRepo.findByIdBRDetailOrderByDateDescIdDesc(od.get().getId()).stream()
+                    BonDeReceptionDetail ad = od.get();
+                    int retours = retourRepo.findByIdBRDetailOrderByDateDescIdDesc(ad.getId()).stream()
                             .mapToInt(BonDeRetour::getQuantite).sum();
+                    int retoursSurAcceptes = Math.max(0, retours - ad.getQuantiteRefusee());
+                    accepteNetHorsBr += Math.max(0, ad.getQuantiteAcceptee() - retoursSurAcceptes);
                 }
             }
-            if (dejaRecuHorsBr + l.getQuantiteRecue() > bcDet.getQuantite() + dejaRetourne) {
-                throw new IllegalArgumentException("Cumul reçu supérieur à la quantité commandée pour « "
-                        + lookup.nomArticle(l.getIdArticle()) + " ».");
+            if (accepteNetHorsBr + acceptee > bcDet.getQuantite()) {
+                throw new IllegalArgumentException("Cumul accepté supérieur à la quantité commandée pour « "
+                        + lookup.nomArticle(l.getIdArticle()) + " » (commandé : " + bcDet.getQuantite()
+                        + ", déjà accepté : " + accepteNetHorsBr + ", accepté sur cette réception : " + acceptee + ").");
             }
 
             BonDeReceptionDetail d = new BonDeReceptionDetail();
@@ -229,6 +232,19 @@ public class BonReceptionService {
         }
         auditService.log(user, "CREATION_BR", "BonDeReception", br.getId(), refBr,
                 "Réception " + refBr, null, "recu", detailStr.toString());
+        DemandeAchat daNotif = daRepo.findById(bc.getIdDemandeAchat()).orElse(null);
+        if (daNotif != null) {
+            notificationService.notifierEmploye(daNotif.getIdEmploye(), "RECEPTION_ENREGISTREE",
+                    "Réception enregistrée sur DA-" + String.format("%06d", daNotif.getId()),
+                    detailStr.toString(), "/da/" + daNotif.getId(), refBr);
+        }
+        notificationService.notifierRoles(java.util.List.of("achat"), "RECEPTION_ENREGISTREE",
+                "Réception " + refBr + " enregistrée", detailStr.toString(), "/br/" + br.getId(), refBr);
+        if (hasRefused) {
+            notificationService.notifierRoles(java.util.List.of("magasinier", "achat"), "QUARANTAINE",
+                    "Articles refusés en quarantaine sur " + refBr,
+                    "Un bon de retour est nécessaire pour les articles refusés.", "/br/" + br.getId(), refBr);
+        }
         return br.getId();
     }
 
@@ -285,6 +301,10 @@ public class BonReceptionService {
                 auditService.log(user, "CLOTURE_DA", "DemandeAchat", bc.getIdDemandeAchat(), refDa,
                         "Clôture de " + refDa, stDa, "fini",
                         "BC-" + String.format("%06d", idBC) + " soldé et réception complète");
+                daRepo.findById(bc.getIdDemandeAchat()).ifPresent(da -> notificationService.notifierEmploye(
+                        da.getIdEmploye(), "DA_CLOTUREE", "Demande " + refDa + " clôturée",
+                        "BC-" + String.format("%06d", idBC) + " soldé et réception complète : toutes les quantités commandées sont reçues.",
+                        "/da/" + da.getId(), refDa));
             }
         }
     }
@@ -360,6 +380,16 @@ public class BonReceptionService {
                 "Bon de retour " + refRt + " (BR-" + numBr + ")", null, (dejaRetourne + quantite >= detail.getQuantite() ? "retourne" : "retourne partiel"),
                 "Article " + lookup.nomArticle(detail.getIdArticle()) + " x" + quantite + " ; motif : " + motif.trim()
                         + (dejaFacture ? " ; avoir fournisseur généré" : ""));
+        notificationService.notifierRoles(java.util.List.of("achat", "finance"), "BON_RETOUR",
+                "Bon de retour " + refRt + " enregistré",
+                "Article " + lookup.nomArticle(detail.getIdArticle()) + " x" + quantite + " retourné (BR-" + numBr + ").",
+                "/br/" + detail.getIdBR(), refRt);
+        if (dejaFacture) {
+            notificationService.notifierRoles(java.util.List.of("finance"), "AVOIR_FOURNISSEUR",
+                    "Avoir fournisseur généré sur " + refRt,
+                    "Un avoir fournisseur a été généré pour le retour d'article déjà facturé.",
+                    "/br/" + detail.getIdBR(), refRt);
+        }
         return retour.getId();
     }
 

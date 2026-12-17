@@ -54,14 +54,15 @@ public class HomeController {
         model.addAttribute("dernieresDa", daService.rechercher(null, null, null, 0, 6).getContent());
 
         Map<String, Long> daParStatut = new LinkedHashMap<>();
-        for (String s : List.of("creee", "validee", "soumise", "approuvee", "fini", "rejetee")) daParStatut.put(s, 0L);
+        for (String s : List.of("creee", "en_validation_achat", "a_completer", "validee_achat", "validee", "soumise", "approuvee", "fini", "rejetee")) daParStatut.put(s, 0L);
         for (DemandeAchat da : daRepo.findAll()) {
             String st = lookup.statutActuelDaVal(da.getId());
             daParStatut.merge(st, 1L, Long::sum);
         }
         model.addAttribute("daParStatut", daParStatut);
-        model.addAttribute("daEnAttente", daParStatut.getOrDefault("creee", 0L) + daParStatut.getOrDefault("validee", 0L)
-                + daParStatut.getOrDefault("soumise", 0L));
+        model.addAttribute("daEnAttente", daParStatut.getOrDefault("creee", 0L) + daParStatut.getOrDefault("en_validation_achat", 0L)
+                + daParStatut.getOrDefault("a_completer", 0L) + daParStatut.getOrDefault("validee_achat", 0L)
+                + daParStatut.getOrDefault("validee", 0L) + daParStatut.getOrDefault("soumise", 0L));
 
         long nbFacturesNonReglees = 0;
         BigDecimal resteTotal = BigDecimal.ZERO;

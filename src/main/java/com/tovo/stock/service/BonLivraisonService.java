@@ -24,12 +24,13 @@ public class BonLivraisonService {
     private final BonDeRetourRepository retourRepo;
     private final LookupService lookup;
     private final AuditService auditService;
+    private final NotificationService notificationService;
 
     public BonLivraisonService(BonDeLivraisonRepository blRepo, BonDeLivraisonDetailRepository blDetailRepo,
                                BonDeCommandeRepository bcRepo, BonDeCommandeDetailRepository bcDetailRepo,
                                BonDeReceptionRepository brRepo, BonDeReceptionDetailRepository brDetailRepo,
                                BonDeRetourRepository retourRepo, LookupService lookup,
-                               AuditService auditService) {
+                               AuditService auditService, NotificationService notificationService) {
         this.blRepo = blRepo;
         this.blDetailRepo = blDetailRepo;
         this.bcRepo = bcRepo;
@@ -39,6 +40,7 @@ public class BonLivraisonService {
         this.retourRepo = retourRepo;
         this.lookup = lookup;
         this.auditService = auditService;
+        this.notificationService = notificationService;
     }
 
     public BonDeLivraison get(Integer id) {
@@ -114,6 +116,10 @@ public class BonLivraisonService {
         auditService.log(user, "CREATION_BL", "BonDeLivraison", bl.getId(), ref,
                 "Création du bon de livraison " + ref, null, "cree",
                 "BC-" + String.format("%06d", bc.getId()) + " : " + lignesTxt);
+        notificationService.notifierRoles(java.util.List.of("magasinier"), "BL_A_RECEPTIONNER",
+                "Bon de livraison " + ref + " à réceptionner",
+                "BC-" + String.format("%06d", bc.getId()) + " : " + lignesTxt,
+                "/br/form?blId=" + bl.getId(), ref);
         return bl.getId();
     }
 

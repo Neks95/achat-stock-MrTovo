@@ -27,7 +27,11 @@
                     <a class="btn btn-outline btn-sm" th:if="${canAudit}" th:href="@{/audit(q=${lookup.num('DA-', da.id)})}">Audit</a>
                     <div class="flex">
                         <a class="btn btn-outline btn-sm" th:href="@{/da}">Liste des DA</a>
-                        <a class="btn btn-outline btn-sm" th:if="${statutVal == 'creee' and (roleVal == 'chef_departement' or roleVal == 'direction')}"
+                        <a class="btn btn-sm" th:if="${statutVal == 'en_validation_achat' and (roleVal == 'achat' or roleVal == 'direction')}"
+                           th:href="@{/da/{id}/validation-achat(id=${da.id})}">Validation achat (produits &amp; prix)</a>
+                        <a class="btn btn-sm btn-warning" th:if="${statutVal == 'a_completer' and (currentUser.idEmployee == da.idEmploye or roleVal == 'direction')}"
+                           th:href="@{/da/{id}/completer(id=${da.id})}">Compléter le dossier</a>
+                        <a class="btn btn-outline btn-sm" th:if="${(statutVal == 'creee' or statutVal == 'validee_achat') and (roleVal == 'chef_departement' or roleVal == 'direction')}"
                            th:href="@{/da/{id}/validation(id=${da.id})}">Validation hiérarchique</a>
                         <form class="inline-form" th:if="${statutVal == 'validee' and (roleVal == 'magasinier' or roleVal == 'achat' or roleVal == 'direction')}"
                               method="post" th:action="@{/da/{id}/verifier-stock(id=${da.id})}">
@@ -58,9 +62,11 @@
                 <div class="mt-3">
                     <span class="section-title">Progression du circuit</span>
                     <div class="workflow-strip">
-                        <span class="wf-step" th:classappend="${statutVal == 'creee' ? 'current' : (statutVal == 'validee' or statutVal == 'soumise' or statutVal == 'approuvee' or statutVal == 'fini' ? 'done' : '')}">1 · Créée</span>
+                        <span class="wf-step" th:classappend="${statutVal == 'creee' ? 'current' : (statutVal == 'en_validation_achat' or statutVal == 'a_completer' or statutVal == 'validee_achat' or statutVal == 'validee' or statutVal == 'soumise' or statutVal == 'approuvee' or statutVal == 'fini' ? 'done' : '')}">1 · Créée</span>
                         <span class="wf-arrow">→</span>
-                        <span class="wf-step" th:classappend="${statutVal == 'validee' ? 'current' : (statutVal == 'soumise' or statutVal == 'approuvee' or statutVal == 'fini' ? 'done' : '')}">2 · Validée hiérarchie</span>
+                        <span class="wf-step" th:classappend="${statutVal == 'en_validation_achat' ? 'current' : (statutVal == 'a_completer' ? 'rejected' : (statutVal == 'validee_achat' or statutVal == 'validee' or statutVal == 'soumise' or statutVal == 'approuvee' or statutVal == 'fini' ? 'done' : ''))}">Achat · Produits &amp; prix</span>
+                        <span class="wf-arrow">→</span>
+                        <span class="wf-step" th:classappend="${statutVal == 'validee_achat' ? 'current' : (statutVal == 'validee' or statutVal == 'soumise' or statutVal == 'approuvee' or statutVal == 'fini' ? 'done' : '')}">2 · Validée hiérarchie</span>
                         <span class="wf-arrow">→</span>
                         <span class="wf-step" th:classappend="${statutVal == 'soumise' ? 'current' : (statutVal == 'approuvee' or statutVal == 'fini' ? 'done' : '')}">3 · Soumise (offre choisie)</span>
                         <span class="wf-arrow">→</span>
@@ -69,28 +75,91 @@
                         <span class="wf-step" th:classappend="${statutVal == 'fini' ? 'done' : ''}">5 · Finie (livrée / clôturée)</span>
                         <span class="wf-step rejected" th:if="${statutVal == 'rejetee'}">Rejetée</span>
                     </div>
+                    <div class="alert alert-warning mt-2" th:if="${statutVal == 'en_validation_achat'}">
+                        Cette demande attend la validation du service achat (produit hors catalogue et/ou prix à confirmer).
+                        <a th:if="${roleVal == 'achat' or roleVal == 'direction'}" th:href="@{/da/{id}/validation-achat(id=${da.id})}">Ouvrir la validation achat</a>
+                    </div>
+                    <div class="alert alert-warning mt-2" th:if="${statutVal == 'a_completer'}">
+                        Le service achat a demandé un complément d'information au demandeur.
+                        <a th:if="${currentUser.idEmployee == da.idEmploye or roleVal == 'direction'}" th:href="@{/da/{id}/completer(id=${da.id})}">Compléter le dossier</a>
+                    </div>
+                    <div class="alert alert-warning mt-2" th:if="${statutVal == 'validee_achat'}">
+                        Produits et prix validés par le service achat : la demande peut être validée hiérarchiquement.
+                    </div>
                 </div>
             </div>
 
-            <div class="grid grid-2">
+            <div>
                 <div class="card">
-                    <h2>Besoins (articles)</h2>
+                    <h2>Besoins (articles et produits)</h2>
+                    <div class="alert alert-warning" th:if="${!montantComplet and (statutVal == 'en_validation_achat' or statutVal == 'a_completer' or statutVal == 'validee_achat')}">
+                        Certaines lignes n'ont pas encore de prix validé : le montant estimé est partiel et la demande doit passer par la validation du service achat.
+                    </div>
                     <div class="table-wrap">
                         <table>
-                            <thead><tr><th>Article</th><th class="right">Quantité</th><th class="right">Livrée</th><th class="right">Reliquat</th><th>Avancement</th></tr></thead>
+                            <thead>
+                            <tr>
+                                <th>Article / Produit</th><th>Type</th><th class="right">Quantité</th>
+                                <th class="right">Prix unitaire</th><th>Source / statut du prix</th>
+                                <th class="right">Sous-total</th><th class="right">Livré stock</th>
+                                <th class="right">Reçu fournisseur accepté</th><th class="right">Reliquat réel</th>
+                            </tr>
+                            </thead>
                             <tbody>
-                            <tr th:each="d : ${details}">
-                                <td th:text="${lookup.nomArticle(d.idArticle)}"></td>
-                                <td class="right" th:text="${d.quantite}"></td>
-                                <td class="right" th:text="${d.quantiteLivree}"></td>
-                                <td class="right" th:text="${d.quantite - d.quantiteLivree}"></td>
+                            <tr th:each="d : ${details}" th:with="cand=${candidats[d.id]}">
                                 <td>
-                                    <div class="progress"><div class="progress-bar" th:style="'width:' + ${d.quantite > 0 ? (d.quantiteLivree * 100 / d.quantite) : 0} + '%'"></div></div>
+                                    <span th:if="${d.idArticle != null}" th:text="${lookup.nomArticle(d.idArticle)}"></span>
+                                    <span th:if="${d.idArticle == null}" th:text="${d.designation}"></span>
+                                    <div class="small muted" th:if="${d.description != null and !d.description.isEmpty()}" th:text="${d.description}"></div>
+                                    <div class="small muted" th:if="${d.caracteristiques != null and !d.caracteristiques.isEmpty()}" th:text="${'Caractéristiques : ' + d.caracteristiques}"></div>
+                                    <div class="small" th:if="${d.referenceProduit != null and !d.referenceProduit.isEmpty()}" th:text="${'Réf. : ' + d.referenceProduit}"></div>
+                                    <div class="small" th:if="${d.lienProduit != null and !d.lienProduit.isEmpty()}">
+                                        <a th:href="${d.lienProduit}" target="_blank" rel="noopener">Lien produit</a>
+                                    </div>
+                                    <div class="small" th:if="${cand != null}">
+                                        <span class="badge badge-validee" th:text="${lookup.libelleStatutCandidat(cand.statut)}"></span>
+                                        <span class="muted" th:if="${cand.motif != null}" th:text="${' — ' + cand.motif}"></span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge" th:classappend="${d.typeLigne == 'NOUVEAU_PRODUIT' ? 'badge-validee' : 'badge-creee'}"
+                                          th:text="${d.typeLigne == 'NOUVEAU_PRODUIT' ? 'Hors catalogue' : 'Catalogue'}"></span>
+                                </td>
+                                <td class="right" th:text="${d.quantite}"></td>
+                                <td class="right">
+                                    <strong th:if="${d.prixUnitaireEstime != null}" th:text="${lookup.fmtMontant(d.prixUnitaireEstime)}"></strong>
+                                    <span th:if="${d.prixUnitaireEstime == null}" class="badge badge-rejetee">À valider</span>
+                                </td>
+                                <td>
+                                    <div th:if="${d.sourcePrix != null}" class="small" th:text="${lookup.libelleSourcePrix(d.sourcePrix)}"></div>
+                                    <span th:if="${d.prixStatut != null}" class="badge"
+                                          th:classappend="${d.prixStatut == 'VALIDE_CATALOGUE' or d.prixStatut == 'VALIDE_ACHAT' ? 'badge-approuvee' : (d.prixStatut == 'ESTIME_A_CONFIRMER' ? 'badge-validee' : 'badge-rejetee')}"
+                                          th:text="${lookup.libellePrixStatut(d.prixStatut)}"></span>
+                                    <span th:if="${d.prixStatut == null}" class="small muted">Non renseigné (DA historique)</span>
+                                </td>
+                                <td class="right">
+                                    <strong th:if="${d.montantLigne != null}" th:text="${lookup.fmtMontant(d.montantLigne)}"></strong>
+                                    <span th:if="${d.montantLigne == null}">-</span>
+                                </td>
+                                <td class="right" th:text="${d.quantiteLivree}"></td>
+                                <td class="right" th:text="${lookup.quantiteAccepteeFournisseurDaArticle(da.id, d.idArticle)}"></td>
+                                <td class="right">
+                                    <strong th:text="${T(java.lang.Math).max(0, d.quantite - d.quantiteLivree - lookup.quantiteAccepteeFournisseurDaArticle(da.id, d.idArticle))}"></strong>
                                 </td>
                             </tr>
+                            <tr th:if="${#lists.isEmpty(details)}"><td colspan="9" class="muted">Aucune ligne.</td></tr>
                             </tbody>
                         </table>
                     </div>
+                    <p class="muted small mt-2">
+                        <strong>Livré stock</strong> = quantités livrées depuis le stock disponible lors de la vérification du stock ;
+                        <strong>Reçu fournisseur accepté</strong> = quantités acceptées nettes des réceptions fournisseur (BC/BL/BR) ;
+                        <strong>Reliquat réel</strong> = quantité demandée − livré stock − reçu fournisseur accepté.
+                    </p>
+                    <p class="mt-2"><strong>Montant total estimé :</strong>
+                        <span th:text="${lookup.fmtMontant(da.montant)}"></span>
+                        <span class="badge badge-rejetee" th:if="${!montantComplet}">Montant partiel — validation achat requise</span>
+                    </p>
                 </div>
 
                 <div class="card">
@@ -156,6 +225,25 @@
                             <td th:text="${s.motif != null ? s.motif : '-'}"></td>
                         </tr>
                         <tr th:if="${#lists.isEmpty(steps)}"><td colspan="5" class="muted">Aucune étape d'approbation enregistrée.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${validationsAchat != null and !#lists.isEmpty(validationsAchat)}">
+                <h2>Historique des validations achat</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Date</th><th>Par</th><th>Action</th><th>Ancienne valeur</th><th>Nouvelle valeur</th><th>Motif</th></tr></thead>
+                        <tbody>
+                        <tr th:each="v : ${validationsAchat}">
+                            <td th:text="${lookup.formatDateTime(v.date)}"></td>
+                            <td th:text="${lookup.nomEmploye(v.idUtilisateur)}"></td>
+                            <td><span class="code-chip" th:text="${v.action}"></span></td>
+                            <td th:text="${v.ancienneValeur != null ? v.ancienneValeur : '-'}"></td>
+                            <td th:text="${v.nouvelleValeur != null ? v.nouvelleValeur : '-'}"></td>
+                            <td th:text="${v.motif != null ? v.motif : '-'}"></td>
+                        </tr>
                         </tbody>
                     </table>
                 </div>

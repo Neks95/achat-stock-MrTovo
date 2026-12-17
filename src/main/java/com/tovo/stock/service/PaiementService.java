@@ -28,16 +28,18 @@ public class PaiementService {
     private final TypePaiementRepository typePaiementRepo;
     private final LookupService lookup;
     private final AuditService auditService;
+    private final NotificationService notificationService;
 
     public PaiementService(PaiementRepository paiementRepo, FactureRepository factureRepo,
                            FactureStatutRepository factureStatutRepo, TypePaiementRepository typePaiementRepo,
-                           LookupService lookup, AuditService auditService) {
+                           LookupService lookup, AuditService auditService, NotificationService notificationService) {
         this.paiementRepo = paiementRepo;
         this.factureRepo = factureRepo;
         this.factureStatutRepo = factureStatutRepo;
         this.typePaiementRepo = typePaiementRepo;
         this.lookup = lookup;
         this.auditService = auditService;
+        this.notificationService = notificationService;
     }
 
     public Paiement get(Integer id) {
@@ -100,6 +102,11 @@ public class PaiementService {
                 "Montant " + form.getMontant().stripTrailingZeros().toPlainString() + " Ar ; type "
                         + lookup.valTypePaiement(form.getIdTypePaiement()) + " ; reste après paiement "
                         + f.getMontantTTC().subtract(nouveauTotal).stripTrailingZeros().toPlainString() + " Ar");
+        notificationService.notifierRoles(java.util.List.of("achat"), "PAIEMENT",
+                "Paiement " + ref + " enregistré",
+                "Facture " + f.getNumero() + " : " + form.getMontant().stripTrailingZeros().toPlainString()
+                        + " Ar payés (" + nouveauStatut + ").",
+                "/facture/" + f.getId(), ref);
         return p.getId();
     }
 

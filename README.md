@@ -23,6 +23,8 @@ Système d'information de gestion des achats et du stock (Spring Boot + Thymelea
 | 11 | `base-2026-12-16-facture.sql` | tva, facture (validation finance, exception), factureDetail, factureStatut + données |
 | 12 | `base-2026-12-16-paiement.sql` | typePaiement, paiement + données |
 | 13 | `base-2026-12-16-audit.sql` | auditLog (journal d'audit) + données |
+| 14 | `base-2026-12-17-evolution-achat.sql` | categorieArticle, historiquePrixArticle, produitCandidat, validationAchat, extension article et demandeAchatDetail, nouveaux statuts DA + données |
+| 15 | `base-2026-12-17-notifications.sql` | notification + données de démonstration |
 
 ### Initialisation complète (recrée la base)
 
@@ -43,7 +45,7 @@ Société fictive : **SOA Technologies SARL** (Antananarivo).
 
 - 5 départements, 10 services, 15 postes, 15 employés, 11 comptes utilisateurs
 - 21 articles, stock disponible + quarantaine, 31 mouvements de stock
-- 8 demandes d'achat couvrant tous les statuts : `creee` (DA5), `validee` (DA4), `soumise` (DA3), `approuvee` (DA2), `rejetee` (DA6), `fini` (DA1, DA7, DA8)
+- 8 demandes d'achat couvrant les statuts du flux de base : `creee` (DA5), `validee` (DA4), `soumise` (DA3), `approuvee` (DA2), `rejetee` (DA6), `fini` (DA1, DA7, DA8). Les statuts `en_validation_achat`, `a_completer` et `validee_achat` sont disponibles pour les nouvelles DA avec prix à confirmer ou produit hors catalogue.
 - 13 proformas (3 à 4 offres par DA concernée), 15 historiques de priorité (dont une médiation direction sur DA3)
 - 3 bons de commande : BC1 soldé, BC2 soldé, BC3 en attente
 - 3 bons de livraison, 3 bons de réception, 1 bon de retour (SSD endommagé)
@@ -90,9 +92,15 @@ Mot de passe unique : **`Pass@1234`** (haché BCrypt dans `utilisateur.mdp`).
 - **Rapprochement à trois pièces (3-way match)** : comparaison BC / réception acceptée / facture ligne par ligne ; tolérances `tolerance_prix_pct` et `tolerance_quantite_pct` dans `parametre` ; facture `bloquee` hors tolérance ; résolution par exception motivée de la finance ; suivi des quantités déjà facturées pour éviter les doublons.
 - **Facture et paiement** : calcul HT / TVA (taux historisé) / TTC, paiements partiels et affectation par facture, statuts `payee`, `partiellement_payee`, `impayee`, `bloquee`.
 - **Stock** : page état du stock et journal complet des mouvements avec recherche (article, motif, type, date), filtres (type de stock, type de mouvement, période) et exports filtrés.
+- **Notifications internes** : cloche dans la barre supérieure avec compteur de non-lues ; page `/notifications` (toutes / non lues, ouvrir, marquer comme lu, tout marquer comme lu) ; notifications générées automatiquement sur les événements clés (validation achat requise, DA à valider, validée/rejetée, stock à vérifier, reliquat à consulter, approbation attendue, BC/BL/BR, quarantaine, bon de retour/avoir, facture bloquée/à payer, paiement).
 - **Exports** : export PDF / CSV / Excel (.xlsx et .xls) des listes filtrées (DA, proformas, BC, BL, BR, factures, paiements, stock, mouvements, journal d'audit) via `/export/list/{type}?format=...&filtres` et des documents métier (DA, proforma, BC, BL, BR, facture, paiement) via `/export/document/{type}/{id}?format=...`. Les PDF incluent l'identité SOA Technologies, les métadonnées du document, les tableaux, totaux et la pagination. Les exports d'audit sont réservés aux rôles autorisés.
 - **Journal d'audit / historique global** (`/audit`) : traçabilité « qui ? quand ? quoi ? état avant/après ? » avec filtres (action, entité, utilisateur, période) et exports filtrés. Consultable par `direction`, `chef_departement`, `achat` et `finance`.
 - **UI/UX** : design moderne responsive, navigation avec état actif et menu mobile, tableau de bord enrichi (pipeline DA, KPI, alertes, dernières activités), fiches documents, badges de statut, alertes fermables, états de chargement, menus d'export.
+- **Proposition automatique de prix & produits hors catalogue** :
+  - moteur `PrixEstimationService` : prix catalogue → dernier prix connu (BC/facture/proforma) → moyenne de catégorie → « prix à valider » ;
+  - formulaire DA avec lignes catalogue / nouveau produit (désignation, description, caractéristiques, référence, lien, catégorie, unité, prix indicatif), aperçu du prix proposé et total calculé automatiquement ;
+  - nouveaux statuts DA : `en_validation_achat`, `a_completer`, `validee_achat` ; validation achat des prix et produits candidats (validation/création d'article, fusion anti-doublon, demande de complément, rejet) ; historique `validationAchat` + audit ;
+  - catalogue articles `/articles` : recherche/filtres, prix de référence, historique des prix, modification du prix ou de la fiche article (service achat / direction).
 
 ### Documentation métier
 

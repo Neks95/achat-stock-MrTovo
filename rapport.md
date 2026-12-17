@@ -70,3 +70,19 @@ Dépendances ajoutées : `openpdf 1.3.8` (PDF) et `poi-ooxml 5.2.3` (Excel `.xls
 
 - Skill installé pour OpenCode dans `.opencode/skills/ui-ux-pro-max/` et design system persisté dans `design-system/soa-achat-stock/MASTER.md` (Flat Design, palette slate + vert stock, typographies Lexend / Source Sans 3, densité dashboard).
 - Améliorations appliquées : refonte CSS flat (suppression des dégradés/ombres lourdes), en-têtes de tableaux sticky, focus clavier visible, `scroll-padding`, `prefers-reduced-motion`, alertes ARIA (`role=alert/status`) avec focus sur le résumé d'erreur, bouton afficher/masquer le mot de passe, suppression des emojis-icônes au profit de SVG `aria-hidden`, gestion des badges longs.
+
+
+## 9. Évolution — Proposition de prix automatique, produits hors catalogue et catalogue articles
+
+- Nouveau script SQL `sql/base-2026-12-17-evolution-achat.sql` : tables `categorieArticle`, `historiquePrixArticle`, `produitCandidat`, `validationAchat` ; extension de `article` (code, désignation normalisée, catégorie, unité, prix de référence, source, date, actif) et de `demandeAchatDetail` (type de ligne, snapshots produit, prix estimé, source/statut prix, montant ligne) ; nouveaux statuts DA `en_validation_achat`, `a_completer`, `validee_achat` ; paramètres d'estimation.
+- Services : `PrixEstimationService` (prix catalogue → dernier prix connu → moyenne catégorie → à valider ; normalisation et suggestions anti-doublon), `ProduitCandidatService`, `ValidationAchatService` (validation des prix, validation/fusion/rejet de produit candidat, demande et saisie de complément, création d'article au catalogue, recalcul du total, transitions de statut, audit et `validationAchat`).
+- Formulaires / écrans : `da-form` avec lignes catalogue ou nouveau produit et calcul automatique du total ; `da-validation-achat` ; `da-completer` ; fiche DA enrichie ; **catalogue articles `/articles` et fiche article `/articles/{id}`** pour la modification des prix et des informations (service achat / direction) avec historique des prix.
+- Tests : nouveaux tests fonctionnels sur la proposition de prix, la validation achat (création d'article, fusion, rejet, complément), le recalcul du montant et la modification manuelle du prix depuis le catalogue.
+
+
+## 10. Notifications internes
+
+- Table `notification` (`sql/base-2026-12-17-notifications.sql`) avec notifications de démonstration.
+- `NotificationService`, `NotificationController`, page `/notifications`, cloche avec compteur de non-lues dans la barre supérieure.
+- Déclenchement automatique dans les services métier (DA, validation achat, proformas, commandes, livraisons, réceptions, retours, factures, paiements).
+- Actions : filtres toutes/non lues, ouverture vers le document lié, marquer comme lu, tout marquer comme lu.

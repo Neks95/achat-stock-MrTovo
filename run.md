@@ -69,7 +69,9 @@ for f in \
   sql/base-2026-12-16-br-retour.sql \
   sql/base-2026-12-16-facture.sql \
   sql/base-2026-12-16-paiement.sql \
-  sql/base-2026-12-16-audit.sql
+  sql/base-2026-12-16-audit.sql \
+  sql/base-2026-12-17-evolution-achat.sql \
+  sql/base-2026-12-17-notifications.sql
 do
   sudo mysql < "$f"
 done

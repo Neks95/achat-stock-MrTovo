@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Notifications')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Notifications')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>
+                        Mes notifications
+                        <span class="badge badge-rejetee" th:if="${nonLues > 0}" th:text="${nonLues} + ' non lue(s)'"></span>
+                        <span class="badge badge-approuvee" th:if="${nonLues == 0}">Tout est lu</span>
+                    </h2>
+                    <div class="flex">
+                        <a class="btn btn-outline btn-sm" th:classappend="${filtre == 'toutes' ? 'active' : ''}" th:href="@{/notifications(filtre='toutes')}">Toutes (<span th:text="${total}"></span>)</a>
+                        <a class="btn btn-outline btn-sm" th:href="@{/notifications(filtre='non_lues')}">Non lues (<span th:text="${nonLues}"></span>)</a>
+                        <form th:if="${nonLues > 0}" method="post" th:action="@{/notifications/tout-lire}" class="inline-form">
+                            <button type="submit" class="btn btn-sm">Tout marquer comme lu</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div th:if="${#lists.isEmpty(notifications)}">
+                    <div class="empty-state">
+                        <div class="empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div>
+                        <strong>Aucune notification</strong>
+                        Vous serez prévenu ici des demandes à valider, réceptions, factures et paiements.
+                    </div>
+                </div>
+
+                <div th:each="n : ${notifications}" class="notif-item" th:classappend="${!n.lu ? 'unread' : ''}">
+                    <span class="notif-ico" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    </span>
+                    <div class="notif-content">
+                        <h3 th:text="${n.titre}">Titre</h3>
+                        <p th:if="${n.message != null}" th:text="${n.message}"></p>
+                        <div class="notif-meta">
+                            <span class="code-chip" th:text="${n.type}"></span>
+                            <span th:if="${n.reference != null}" th:text="${n.reference}"></span>
+                            <span th:text="${lookup.formatDateTime(n.dateCreation)}"></span>
+                            <span class="badge badge-validee" th:if="${!n.lu}">Non lue</span>
+                        </div>
+                    </div>
+                    <div class="notif-actions">
+                        <form th:if="${!n.lu}" method="post" th:action="@{/notifications/{id}/lire(id=${n.id})}" class="inline-form">
+                            <input type="hidden" name="retour" th:value="${n.lien != null ? n.lien : '/notifications'}">
+                            <button type="submit" class="btn btn-sm">Ouvrir</button>
+                        </form>
+                        <a th:if="${n.lu and n.lien != null}" class="btn btn-outline btn-sm" th:href="${n.lien}">Ouvrir</a>
+                        <form th:if="${!n.lu}" method="post" th:action="@{/notifications/{id}/lire(id=${n.id})}" class="inline-form">
+                            <input type="hidden" name="retour" value="/notifications">
+                            <button type="submit" class="btn btn-outline btn-sm">Marquer comme lu</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

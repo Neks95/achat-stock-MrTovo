@@ -23,6 +23,8 @@ FILES=(
   base-2026-12-16-facture.sql
   base-2026-12-16-paiement.sql
   base-2026-12-16-audit.sql
+  base-2026-12-17-evolution-achat.sql
+  base-2026-12-17-notifications.sql
 )
 
 for f in "${FILES[@]}"; do

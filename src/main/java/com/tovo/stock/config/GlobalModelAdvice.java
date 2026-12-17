@@ -2,6 +2,7 @@ package com.tovo.stock.config;
 
 import com.tovo.stock.entity.Utilisateur;
 import com.tovo.stock.service.AuditService;
+import com.tovo.stock.service.NotificationService;
 import com.tovo.stock.service.LookupService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -12,10 +13,19 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 public class GlobalModelAdvice {
     private final LookupService lookupService;
     private final AuditService auditService;
+    private final NotificationService notificationService;
 
-    public GlobalModelAdvice(LookupService lookupService, AuditService auditService) {
+    public GlobalModelAdvice(LookupService lookupService, AuditService auditService,
+                             NotificationService notificationService) {
         this.lookupService = lookupService;
         this.auditService = auditService;
+        this.notificationService = notificationService;
+    }
+
+    @ModelAttribute("notificationsNonLues")
+    public long notificationsNonLues(HttpSession session) {
+        Utilisateur u = (Utilisateur) session.getAttribute(SessionKeys.USER);
+        return u == null ? 0 : notificationService.compterNonLues(u);
     }
 
     @ModelAttribute("uri")

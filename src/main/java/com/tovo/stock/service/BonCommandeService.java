@@ -28,13 +28,14 @@ public class BonCommandeService {
     private final DemandeAchatStatutRepository daStatutRepo;
     private final LookupService lookup;
     private final AuditService auditService;
+    private final NotificationService notificationService;
 
     public BonCommandeService(BonDeCommandeRepository bcRepo, BonDeCommandeDetailRepository bcDetailRepo,
                               BonDeCommandeStatutRepository bcStatutRepo, DemandeAchatRepository daRepo,
                               ProformaRepository proformaRepo, ProformaDetailRepository proformaDetailRepo,
                               FournisseurRepository fournisseurRepo, HistoriqueStatutDaRepository histStatutRepo,
                               DemandeAchatStatutRepository daStatutRepo, LookupService lookup,
-                              AuditService auditService) {
+                              AuditService auditService, NotificationService notificationService) {
         this.bcRepo = bcRepo;
         this.bcDetailRepo = bcDetailRepo;
         this.bcStatutRepo = bcStatutRepo;
@@ -46,6 +47,7 @@ public class BonCommandeService {
         this.daStatutRepo = daStatutRepo;
         this.lookup = lookup;
         this.auditService = auditService;
+        this.notificationService = notificationService;
     }
 
     public BonDeCommande get(Integer id) {
@@ -138,6 +140,16 @@ public class BonCommandeService {
                 "Création du bon de commande " + ref, null, "en_attente",
                 "Fournisseur " + lookup.nomFournisseur(idFournisseur) + " ; DA-" + String.format("%06d", da.getId())
                         + " ; total " + totalBc.stripTrailingZeros().toPlainString() + " Ar");
+        notificationService.notifierRoles(java.util.List.of("magasinier"), "BC_CREE",
+                "Bon de commande " + ref + " à réceptionner",
+                "Fournisseur " + lookup.nomFournisseur(idFournisseur) + " ; total "
+                        + totalBc.stripTrailingZeros().toPlainString() + " Ar.",
+                "/bc/" + bc.getId(), ref);
+        notificationService.notifierEmploye(da.getIdEmploye(), "COMMANDE_PASSEE",
+                "Bon de commande " + ref + " créé",
+                "Votre demande DA-" + String.format("%06d", da.getId()) + " a été commandée chez "
+                        + lookup.nomFournisseur(idFournisseur) + ".",
+                "/da/" + da.getId(), ref);
         return bc.getId();
     }
 

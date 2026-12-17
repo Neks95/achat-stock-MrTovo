@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Catalogue des articles')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Catalogue des articles')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Catalogue des articles et prix de référence</h2>
+                        <p class="muted small" style="margin:4px 0 0">
+                            Consultation pour tous ; la modification des prix et des fiches est réservée au service achat et à la direction.
+                        </p>
+                    </div>
+                </div>
+                <form method="get" th:action="@{/articles}" class="filters">
+                    <div class="field" style="flex:2 1 260px">
+                        <label for="q">Recherche</label>
+                        <input type="text" id="q" name="q" th:value="${q}" placeholder="Code, désignation, description...">
+                    </div>
+                    <div class="field">
+                        <label for="categorieId">Catégorie</label>
+                        <select id="categorieId" name="categorieId">
+                            <option value="">Toutes</option>
+                            <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.libelle}"
+                                    th:selected="${categorieId != null and categorieId == c.id}"></option>
+                        </select>
+                    </div>
+                    <div class="filter-actions">
+                        <button type="submit" class="btn">Filtrer / Rechercher</button>
+                        <a class="btn btn-outline" th:href="@{/articles}">Réinitialiser</a>
+                    </div>
+                </form>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>Code</th><th>Désignation</th><th>Catégorie</th><th>Unité</th>
+                            <th class="right">Prix de référence</th><th>Source</th><th>Dernière maj</th>
+                            <th>Statut</th><th>Actions</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="a : ${articles}">
+                            <td><span class="code-chip" th:text="${a.codeArticle != null ? a.codeArticle : '-'}"></span></td>
+                            <td>
+                                <strong th:text="${a.val}"></strong>
+                                <div class="small muted" th:if="${a.desce != null and !a.desce.isEmpty()}" th:text="${a.desce}"></div>
+                            </td>
+                            <td>
+                                <span th:each="c : ${categories}" th:if="${a.idCategorie != null and a.idCategorie == c.id}" th:text="${c.libelle}"></span>
+                                <span th:if="${a.idCategorie == null}" class="muted">-</span>
+                            </td>
+                            <td th:text="${a.unite != null ? a.unite : '-'}"></td>
+                            <td class="right">
+                                <strong th:if="${a.prixReference != null}" th:text="${lookup.fmtMontant(a.prixReference)}"></strong>
+                                <span th:if="${a.prixReference == null}" class="badge badge-rejetee">À valider</span>
+                            </td>
+                            <td th:text="${a.sourcePrixReference != null ? a.sourcePrixReference : '-'}"></td>
+                            <td th:text="${a.dateDernierPrix != null ? lookup.formatDateTime(a.dateDernierPrix) : '-'}"></td>
+                            <td>
+                                <span class="badge badge-approuvee" th:if="${a.actif == null or a.actif}">Actif</span>
+                                <span class="badge badge-rejetee" th:if="${a.actif != null and !a.actif}">Inactif</span>
+                            </td>
+                            <td>
+                                <div class="flex" style="gap:6px;flex-wrap:wrap">
+                                    <a class="btn btn-outline btn-sm" th:if="${roleVal == 'achat' or roleVal == 'direction'}"
+                                       th:href="@{/articles/{id}(id=${a.id})}">Fiche</a>
+                                    <form th:if="${roleVal == 'achat' or roleVal == 'direction'}" method="post"
+                                          th:action="@{/articles/{id}/prix(id=${a.id})}" class="flex" style="gap:4px;flex-wrap:nowrap">
+                                        <input type="number" name="prix" min="0" step="0.01" required
+                                               th:value="${a.prixReference}" style="width:125px;padding:5px 6px;font-size:12px" aria-label="Nouveau prix">
+                                        <button type="submit" class="btn btn-success btn-sm">Prix</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(articles)}">
+                            <td colspan="9"><div class="empty-state"><strong>Aucun article trouvé</strong>Modifiez votre recherche ou votre filtre.</div></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

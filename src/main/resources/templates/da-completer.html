@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Compléter la demande d\'achat')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Compléter le dossier de demande d\'achat')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>
+                        <span th:text="${lookup.num('DA-', da.id)}"></span>
+                        <span class="badge badge-a_completer" th:text="${statutVal}"></span>
+                    </h2>
+                    <a class="btn btn-outline btn-sm" th:href="@{/da/{id}(id=${da.id})}">Retour à la fiche DA</a>
+                </div>
+                <p class="muted" style="margin:0">
+                    Le service achat demande des informations complémentaires sur les nouveaux produits ci-dessous.
+                    Complétez puis renvoyez le dossier : il repassera en validation achat.
+                </p>
+            </div>
+
+            <form method="post" th:action="@{/da/{id}/completer(id=${da.id})}" th:object="${form}">
+                <div class="card" th:each="lc, st : ${form.candidats}">
+                    <div class="card-header">
+                        <h2 th:text="${lc.designation}">Produit candidat</h2>
+                        <span class="badge badge-validee" th:text="'Quantité : ' + ${lc.quantite}"></span>
+                    </div>
+                    <div class="alert alert-warning" th:if="${candidats[lc.idDetail] != null and candidats[lc.idDetail].motif != null}">
+                        <strong>Demande du service achat :</strong>
+                        <span th:text="${candidats[lc.idDetail].motif}"></span>
+                    </div>
+                    <input type="hidden" th:field="*{candidats[__${st.index}__].idCandidat}">
+                    <input type="hidden" th:field="*{candidats[__${st.index}__].idDetail}">
+                    <div class="grid grid-2">
+                        <div class="field">
+                            <label th:for="'des-' + ${st.index}">Désignation *</label>
+                            <input type="text" required th:field="*{candidats[__${st.index}__].designation}" th:id="'des-' + ${st.index}">
+                        </div>
+                        <div class="field">
+                            <label th:for="'cat-' + ${st.index}">Catégorie</label>
+                            <select th:field="*{candidats[__${st.index}__].idCategorie}" th:id="'cat-' + ${st.index}">
+                                <option value="">-- Choisir --</option>
+                                <option th:each="cat : ${categories}" th:value="${cat.id}" th:text="${cat.libelle}"></option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label th:for="'desc-' + ${st.index}">Description</label>
+                            <input type="text" th:field="*{candidats[__${st.index}__].description}" th:id="'desc-' + ${st.index}">
+                        </div>
+                        <div class="field">
+                            <label th:for="'car-' + ${st.index}">Caractéristiques techniques</label>
+                            <input type="text" th:field="*{candidats[__${st.index}__].caracteristiques}" th:id="'car-' + ${st.index}">
+                        </div>
+                        <div class="field">
+                            <label th:for="'ref-' + ${st.index}">Référence fournisseur</label>
+                            <input type="text" th:field="*{candidats[__${st.index}__].referenceProduit}" th:id="'ref-' + ${st.index}">
+                        </div>
+                        <div class="field">
+                            <label th:for="'lien-' + ${st.index}">Lien vers le produit</label>
+                            <input type="text" th:field="*{candidats[__${st.index}__].lienProduit}" th:id="'lien-' + ${st.index}">
+                        </div>
+                        <div class="field">
+                            <label th:for="'unite-' + ${st.index}">Unité</label>
+                            <input type="text" th:field="*{candidats[__${st.index}__].unite}" th:id="'unite-' + ${st.index}">
+                        </div>
+                        <div class="field">
+                            <label th:for="'qte-' + ${st.index}">Quantité *</label>
+                            <input type="number" min="1" step="1" required th:field="*{candidats[__${st.index}__].quantite}" th:id="'qte-' + ${st.index}">
+                        </div>
+                    </div>
+                </div>
+                <div class="card" th:if="${#lists.isEmpty(form.candidats)}">
+                    <div class="empty-state">
+                        <strong>Aucun produit candidat à compléter</strong>
+                        Revenez à la fiche de la demande.
+                    </div>
+                </div>
+                <div class="flex">
+                    <button type="submit" class="btn btn-success" th:if="${!#lists.isEmpty(form.candidats)}">Envoyer le complément</button>
+                    <a class="btn btn-secondary" th:href="@{/da/{id}(id=${da.id})}">Annuler</a>
+                </div>
+            </form>
+        </section>
+    </div>
+</div>
+</body>
+</html>

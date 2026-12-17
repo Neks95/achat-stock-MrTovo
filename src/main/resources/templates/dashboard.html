@@ -53,6 +53,10 @@
                 <div class="flex" style="gap:10px">
                     <a class="wf-step" th:href="@{/da(statutId=1)}"><span>Créées</span><strong th:text="${daParStatut['creee']}">0</strong></a>
                     <span class="wf-arrow">→</span>
+                    <a class="wf-step" th:href="@{/da(statutId=7)}"><span>Validation achat</span><strong th:text="${daParStatut['en_validation_achat']}">0</strong></a>
+                    <a class="wf-step" th:if="${daParStatut['a_completer'] > 0}" th:href="@{/da(statutId=8)}"><span>À compléter</span><strong th:text="${daParStatut['a_completer']}">0</strong></a>
+                    <a class="wf-step" th:href="@{/da(statutId=9)}"><span>Validées achat</span><strong th:text="${daParStatut['validee_achat']}">0</strong></a>
+                    <span class="wf-arrow">→</span>
                     <a class="wf-step" th:href="@{/da(statutId=2)}"><span>Validées</span><strong th:text="${daParStatut['validee']}">0</strong></a>
                     <span class="wf-arrow">→</span>
                     <a class="wf-step" th:href="@{/da(statutId=3)}"><span>Soumises</span><strong th:text="${daParStatut['soumise']}">0</strong></a>

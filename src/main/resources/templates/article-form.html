@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head th:replace="~{fragments/layout :: head('Fiche article')}"></head>
+<body>
+<div class="app">
+    <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+    <div class="main">
+        <header th:replace="~{fragments/layout :: topbar('Fiche article — prix et informations')}"></header>
+        <section class="content">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h2>
+                        <span th:text="${article.val}"></span>
+                        <span class="code-chip" th:text="${article.codeArticle}"></span>
+                    </h2>
+                    <a class="btn btn-outline btn-sm" th:href="@{/articles}">Retour au catalogue</a>
+                </div>
+
+                <form method="post" th:action="@{/articles/{id}/update(id=${article.id})}" th:object="${article}">
+                    <div class="grid grid-2">
+                        <div class="field">
+                            <label for="val">Désignation *</label>
+                            <input type="text" id="val" th:field="*{val}" required>
+                        </div>
+                        <div class="field">
+                            <label for="idCategorie">Catégorie</label>
+                            <select id="idCategorie" th:field="*{idCategorie}">
+                                <option value="">-- Choisir --</option>
+                                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.libelle}"></option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="unite">Unité</label>
+                            <input type="text" id="unite" th:field="*{unite}">
+                        </div>
+                        <div class="field">
+                            <label for="prixReference">Prix de référence (Ar)</label>
+                            <input type="number" id="prixReference" th:field="*{prixReference}" min="0" step="0.01">
+                        </div>
+                        <div class="field">
+                            <label for="actif">Statut</label>
+                            <select id="actif" th:field="*{actif}">
+                                <option th:value="true">Actif</option>
+                                <option th:value="false">Inactif</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="motif">Motif de modification du prix (facultatif)</label>
+                            <input type="text" id="motif" name="motif" placeholder="Ex : nouveau tarif fournisseur 2026">
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="desce">Description</label>
+                        <textarea id="desce" th:field="*{desce}"></textarea>
+                    </div>
+                    <div class="field">
+                        <label for="caracteristiques">Caractéristiques techniques</label>
+                        <textarea id="caracteristiques" th:field="*{caracteristiques}"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-success">Enregistrer les modifications</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Historique des prix de l'article</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Date</th><th class="right">Prix unitaire</th><th>Source</th><th>Document</th><th>Statut</th><th>Validé par</th><th>Motif</th></tr></thead>
+                        <tbody>
+                        <tr th:each="h : ${historiquePrix}">
+                            <td th:text="${lookup.formatDateTime(h.datePrix)}"></td>
+                            <td class="right" th:text="${lookup.fmtMontant(h.prixUnitaire)}"></td>
+                            <td th:text="${h.source}"></td>
+                            <td>
+                                <span th:text="${h.typeDocumentSource != null ? h.typeDocumentSource : '-'}"></span>
+                                <span th:if="${h.idDocumentSource != null}" th:text="' #' + ${h.idDocumentSource}"></span>
+                            </td>
+                            <td><span class="badge badge-approuvee" th:text="${h.statut}"></span></td>
+                            <td th:text="${h.idValideur != null ? lookup.nomEmploye(h.idValideur) : '-'}"></td>
+                            <td th:text="${h.motif != null ? h.motif : '-'}"></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(historiquePrix)}"><td colspan="7" class="muted">Aucun historique de prix pour cet article.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html>

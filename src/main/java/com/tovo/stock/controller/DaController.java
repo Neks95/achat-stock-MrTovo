@@ -3,12 +3,15 @@ package com.tovo.stock.controller;
 import com.tovo.stock.config.SessionKeys;
 import com.tovo.stock.dto.Forms;
 import com.tovo.stock.dto.OffreScore;
+import com.tovo.stock.dto.PrixSuggestion;
 import com.tovo.stock.entity.*;
 import com.tovo.stock.repository.*;
 import com.tovo.stock.service.ApprobationService;
 import com.tovo.stock.service.DemandeAchatService;
 import com.tovo.stock.service.LookupService;
 import com.tovo.stock.service.ProformaService;
+import com.tovo.stock.service.ProduitCandidatService;
+import com.tovo.stock.service.PrixEstimationService;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -18,7 +21,9 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Controller
@@ -35,13 +40,19 @@ public class DaController {
     private final BonDeCommandeRepository bcRepo;
     private final SeuilApprobationRepository seuilRepo;
     private final HistoriqueStatutDaRepository histRepo;
+    private final CategorieArticleRepository categorieRepo;
+    private final ProduitCandidatService produitCandidatService;
+    private final PrixEstimationService prixEstimationService;
+    private final ValidationAchatRepository validationAchatRepo;
 
     public DaController(DemandeAchatService daService, ProformaService proformaService,
                         ApprobationService approbationService, LookupService lookup,
                         DemandeAchatStatutRepository statutRepo, DepartementRepository departementRepo,
                         ArticleRepository articleRepo, ProformaRepository proformaRepo,
                         BonDeCommandeRepository bcRepo, SeuilApprobationRepository seuilRepo,
-                        HistoriqueStatutDaRepository histRepo) {
+                        HistoriqueStatutDaRepository histRepo, CategorieArticleRepository categorieRepo,
+                        ProduitCandidatService produitCandidatService, PrixEstimationService prixEstimationService,
+                        ValidationAchatRepository validationAchatRepo) {
         this.daService = daService;
         this.proformaService = proformaService;
         this.approbationService = approbationService;
@@ -53,6 +64,10 @@ public class DaController {
         this.bcRepo = bcRepo;
         this.seuilRepo = seuilRepo;
         this.histRepo = histRepo;
+        this.categorieRepo = categorieRepo;
+        this.produitCandidatService = produitCandidatService;
+        this.prixEstimationService = prixEstimationService;
+        this.validationAchatRepo = validationAchatRepo;
     }
 
     @GetMapping("/da")
@@ -84,7 +99,56 @@ public class DaController {
     }
 
     private void populateFormModel(Model model) {
-        model.addAttribute("articles", articleRepo.findAllByOrderByValAsc());
+        model.addAttribute("articles", articleRepo.findByActifTrueOrderByValAsc());
+        model.addAttribute("categories", categorieRepo.findAllByOrderByLibelleAsc());
+    }
+
+    @GetMapping("/da/prix-propose")
+    @ResponseBody
+    public Map<String, Object> prixPropose(@RequestParam Integer idArticle) {
+        Map<String, Object> res = new LinkedHashMap<>();
+        Article a = articleRepo.findById(idArticle).orElse(null);
+        if (a == null || Boolean.FALSE.equals(a.getActif())) {
+            res.put("error", "Article introuvable ou inactif");
+            return res;
+        }
+        PrixSuggestion s = prixEstimationService.proposerPourArticle(a);
+        res.put("articleId", a.getId());
+        res.put("designation", a.getVal());
+        res.put("unite", a.getUnite() != null ? a.getUnite() : "pièce");
+        res.put("categorieId", a.getIdCategorie());
+        res.put("prix", s.getPrix());
+        res.put("source", s.getSource());
+        res.put("statut", s.getStatut());
+        res.put("justification", s.getJustification());
+        res.put("dateReference", s.getDateReference() != null ? lookup.formatDateTime(s.getDateReference()) : null);
+        return res;
+    }
+
+    @GetMapping("/da/prix-propose-produit")
+    @ResponseBody
+    public Map<String, Object> prixProposeProduit(@RequestParam(required = false) String designation,
+                                                  @RequestParam(required = false) Integer idCategorie,
+                                                  @RequestParam(required = false) java.math.BigDecimal prixIndicatif) {
+        Map<String, Object> res = new LinkedHashMap<>();
+        PrixSuggestion s = prixEstimationService.proposerPourNouveauProduit(designation, idCategorie, prixIndicatif);
+        res.put("prix", s.getPrix());
+        res.put("source", s.getSource());
+        res.put("statut", s.getStatut());
+        res.put("justification", s.getJustification());
+        List<Map<String, Object>> suggestions = new ArrayList<>();
+        if (designation != null && !designation.isBlank()) {
+            for (Article a : prixEstimationService.suggestionsDoublons(designation)) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", a.getId());
+                m.put("val", a.getVal());
+                m.put("unite", a.getUnite());
+                m.put("prixReference", a.getPrixReference());
+                suggestions.add(m);
+            }
+        }
+        res.put("suggestions", suggestions);
+        return res;
     }
 
     @PostMapping("/da/create")
@@ -113,7 +177,28 @@ public class DaController {
         model.addAttribute("proformas", proformaService.parDemande(id));
         model.addAttribute("steps", approbationService.steps(id));
         model.addAttribute("bcs", bcRepo.findByIdDemandeAchatOrderByIdDesc(id));
-        model.addAttribute("statutVal", daService.statutVal(id));
+        String statutVal = daService.statutVal(id);
+        model.addAttribute("statutVal", statutVal);
+        Map<Integer, ProduitCandidat> candidats = new LinkedHashMap<>();
+        int nbPrixAValider = 0;
+        boolean montantComplet = true;
+        boolean suiviPrix = "en_validation_achat".equals(statutVal) || "a_completer".equals(statutVal) || "validee_achat".equals(statutVal);
+        for (DemandeAchatDetail det : daService.details(id)) {
+            ProduitCandidat cand = produitCandidatService.parDetail(det.getId());
+            if (cand != null) candidats.put(det.getId(), cand);
+            if (!suiviPrix && det.getPrixStatut() == null) continue; // lignes historiques sans suivi de prix
+            if (det.getPrixUnitaireEstime() == null) {
+                montantComplet = false;
+                if (!"fini".equals(statutVal) && !"rejetee".equals(statutVal)) nbPrixAValider++;
+            } else if (!"VALIDE_CATALOGUE".equals(det.getPrixStatut()) && !"VALIDE_ACHAT".equals(det.getPrixStatut())
+                    && !"fini".equals(statutVal) && !"rejetee".equals(statutVal)) {
+                nbPrixAValider++;
+            }
+        }
+        model.addAttribute("candidats", candidats);
+        model.addAttribute("validationsAchat", validationAchatRepo.findByIdDemandeAchatOrderByDateDescIdDesc(id));
+        model.addAttribute("nbPrixAValider", nbPrixAValider);
+        model.addAttribute("montantComplet", montantComplet);
         return "da-fiche";
     }
 

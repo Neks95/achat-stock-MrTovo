@@ -188,15 +188,15 @@ erDiagram
 2. **DA** :
    - montant > 0, date souhaitée, centre de coût et justification obligatoires, au moins un article, pas de doublon d'article dans une DA ;
    - quantité et quantité livrée ≥ 0, quantité livrée ≤ quantité ;
-   - statut initial `creee` ; une priorité vide est créée automatiquement.
-3. **Validation hiérarchique** : réservée à un chef de département du même département ou à la direction ; la DA doit être `creee` ; le créateur ne peut pas être l'approbateur.
+   - statut initial `creee` si toutes les lignes sont des articles catalogue avec prix de référence validé, sinon `en_validation_achat` (validation achat requise) ; une priorité vide est créée automatiquement.
+3. **Validation hiérarchique** : réservée à un chef de département du même département ou à la direction ; la DA doit être `creee` (flux standard) ou `validee_achat` (après validation achat des produits/prix) ; le créateur ne peut pas être l'approbateur.
 4. **Approbation finale** : réservée à la direction ; la DA doit être `soumise` ; motif obligatoire en cas de rejet ; respect des niveaux d'approbation requis (cumul paramétrable).
 5. **Priorités** : délais > 0, prix > 0 ; la priorité de livraison est modifiable par le demandeur, le service achat ou la direction ; les priorités prix/paiement par la finance ou la direction ; la médiation par la direction seule ; chaque modification est historisée.
 6. **Vérification du stock** : sur une DA `validee` par magasinier/achat/direction ; livre au maximum le stock disponible (sortie de stock) et met à jour la quantité livrée ; si tout est livré, la DA passe `fini` ; sinon le reliquat est confié aux proformas.
 7. **Proformas** : saisis uniquement sur une DA `validee`, pour tous les articles en reliquat avec la quantité exacte du reliquat et un prix > 0 ; au moins 3 proformas pour suggérer une offre ; un seul proforma `choisi` par DA ; motif obligatoire si l'offre choisie n'est pas la recommandée ; le choix soumet la DA.
 8. **BC** : créé uniquement si la DA est `approuvee`, avec le proforma `choisi`, un seul BC par proforma ; statut initial `en_attente`.
 9. **BL** : quantité livrée ≤ reste à livrer (quantités commandées − quantités acceptées nettes) ; livraison partielle autorisée ; BC soldé refusé.
-10. **BR** : un seul BR par BL ; article présent dans le BC et le BL ; quantité reçue ≤ quantité du BL ; cumul reçu ≤ commandé + retourné ; acceptée ≤ reçue ; acceptée → disponible, refusée → quarantaine ; mise à jour du statut BC et clôture éventuelle de la DA.
+10. **BR** : un seul BR par BL ; article présent dans le BC et le BL ; quantité reçue ≤ quantité du BL ; **cumul accepté ≤ quantité commandée** (les quantités refusées en quarantaine ne consomment pas le reliquat accepté : un remplacement pour un article refusé est donc autorisé, même avant son retour) ; acceptée ≤ reçue ; acceptée → disponible, refusée → quarantaine ; mise à jour du statut BC et clôture éventuelle de la DA.
 11. **Retour** : quantité > 0 et ≤ reçue non retournée ; motif obligatoire ; sortie de stock tracée ; avoir généré si le BR est déjà facturé ; statut de ligne `retourne` seulement si toute la ligne est retournée.
 12. **Facture** :
     - article différent du BC → exception « faire un bon de retour » ;
@@ -217,5 +217,25 @@ erDiagram
 | Tolérance écart prix facture / BC | `parametre.tolerance_prix_pct` | `2` (%) |
 | Tolérance écart quantité | `parametre.tolerance_quantite_pct` | `0` (%) |
 | Taux de TVA | `tva` | `20` (%) |
+| Estimation de prix activée | `parametre.estimation_prix_active` | `true` |
+| Validation des prix estimés obligatoire | `parametre.validation_prix_estime_obligatoire` | `true` |
+| Seuil moyenne de catégorie | `parametre.seuil_moyenne_categorie` | `3` articles valorisés |
 
 Les seuils et paramètres sont stockés en base et lus à l'exécution : ils peuvent être modifiés sans changer le code.
+
+
+## 6. Évolution : prix automatiques et produits hors catalogue
+
+- **Prix de référence article** (`article.prixReference`, `sourcePrixReference`, `dateDernierPrix`) : dernier prix HT validé, historisé dans `historiquePrixArticle` (source BC, facture, proforma, manuel, validation achat).
+- **Proposition de prix sur une DA** : pour chaque ligne, le système propose un prix unitaire et un statut : prix catalogue validé, dernier prix connu, estimation par moyenne de catégorie (à confirmer), ou aucun prix (à valider par le service achat). Le montant total de la DA est calculé automatiquement côté serveur à partir des lignes.
+- **Nouveau produit (hors catalogue)** : saisi librement par le demandeur (désignation, description, caractéristiques, référence, lien, catégorie, unité, quantité, prix indicatif facultatif). Il crée un **produit candidat** (`produitCandidat`) sans l'ajouter directement au catalogue. Une recherche de doublons est proposée ; un doublon exact de désignation normalisée est bloqué à la saisie.
+- **Validation achat** (`validationAchat`) : le service achat (ou la direction) valide/corrige le prix d'une ligne d'article existant, valide un produit candidat en créant l'article au catalogue (code `ART-xxxxxx`, prix de référence, historique), le fusionne avec un article existant, demande un complément au demandeur ou le rejette avec motif. Chaque décision est historisée dans `validationAchat` et `auditLog`.
+- **Statuts supplémentaires de DA** : `en_validation_achat` (produit ou prix à confirmer), `a_completer` (complément demandé au demandeur), `validee_achat` (produits et prix confirmés, en attente de validation hiérarchique). Les DA entièrement composées d'articles catalogue avec prix validé conservent le flux direct `creee → validee`.
+- **Catalogue articles** (`/articles`) : consultation des articles, catégories, prix de référence et historique des prix ; modification du prix ou de la fiche réservée au service achat et à la direction.
+
+
+## 7. Notifications internes
+
+- Table `notification` : destinataire (`idUtilisateur`), type, titre, message, lien vers le document concerné, référence, statut lu/non lu, date de création.
+- Les notifications sont créées automatiquement lors des événements métier : DA nécessitant une validation achat, DA prête pour validation hiérarchique, validation/rejet, vérification du stock, reliquat à consulter, DA soumise pour approbation, approbation/rejet final, création de BC/BL/BR, article refusé en quarantaine, bon de retour/avoir, facture bloquée ou à payer, exception finance, paiement.
+- Chaque utilisateur consulte ses propres notifications (`/notifications`), avec compteur de non-lues dans la barre supérieure, filtre « toutes / non lues », ouverture vers le document lié et marquage comme lu (individuel ou global).

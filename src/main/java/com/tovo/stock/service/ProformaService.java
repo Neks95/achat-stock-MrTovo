@@ -29,13 +29,14 @@ public class ProformaService {
     private final DemandeAchatStatutRepository daStatutRepo;
     private final LookupService lookup;
     private final AuditService auditService;
+    private final NotificationService notificationService;
 
     public ProformaService(ProformaRepository proformaRepo, ProformaDetailRepository proformaDetailRepo,
                            ProformaStatutRepository proformaStatutRepo, FournisseurRepository fournisseurRepo,
                            DemandeAchatRepository daRepo, DemandeAchatDetailRepository daDetailRepo,
                            PrioriteRepository prioriteRepo, HistoriqueStatutDaRepository histStatutRepo,
                            DemandeAchatStatutRepository daStatutRepo, LookupService lookup,
-                           AuditService auditService) {
+                           AuditService auditService, NotificationService notificationService) {
         this.proformaRepo = proformaRepo;
         this.proformaDetailRepo = proformaDetailRepo;
         this.proformaStatutRepo = proformaStatutRepo;
@@ -47,6 +48,7 @@ public class ProformaService {
         this.daStatutRepo = daStatutRepo;
         this.lookup = lookup;
         this.auditService = auditService;
+        this.notificationService = notificationService;
     }
 
     public Proforma get(Integer id) {
@@ -314,6 +316,14 @@ public class ProformaService {
         String refDa = "DA-" + String.format("%06d", idDa);
         auditService.log(user, "SOUMISSION_DA", "DemandeAchat", idDa, refDa,
                 "Soumission de " + refDa + " pour approbation", "validee", "soumise", motifHist);
+        notificationService.notifierRoles(java.util.List.of("direction"), "APPROBATION_ATTENTE",
+                "Demande " + refDa + " en attente d'approbation",
+                "Offre " + lookup.nomFournisseur(selected.getIdFournisseur()) + " retenue (" + motifHist + ").",
+                "/da/" + idDa + "/approbation", refDa);
+        daRepo.findById(idDa).ifPresent(da -> notificationService.notifierEmploye(da.getIdEmploye(), "DA_SOUMISE",
+                "Demande " + refDa + " soumise pour approbation",
+                "L'offre " + lookup.nomFournisseur(selected.getIdFournisseur()) + " a été retenue.",
+                "/da/" + idDa, refDa));
         return selected.getId();
     }
 }

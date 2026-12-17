@@ -19,5 +19,14 @@ public class Article {
     private String val;
 
     private String desce;
+    private String codeArticle;
+    private String designationNormalisee;
+    private Integer idCategorie;
+    private String unite;
+    private String caracteristiques;
+    private java.math.BigDecimal prixReference;
+    private String sourcePrixReference;
+    private java.time.LocalDateTime dateDernierPrix;
+    private Boolean actif;
 
 }

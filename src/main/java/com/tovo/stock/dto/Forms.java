@@ -16,8 +16,36 @@ public class Forms {
 
     @Getter @Setter
     public static class LigneDa {
+        private String typeLigne;
         private Integer idArticle;
         private Integer quantite;
+        private String designation;
+        private String description;
+        private String caracteristiques;
+        private String referenceProduit;
+        private String lienProduit;
+        private Integer idCategorie;
+        private String unite;
+        private BigDecimal prixIndicatif;
+    }
+
+    @Getter @Setter
+    public static class LigneCandidat {
+        private Integer idCandidat;
+        private Integer idDetail;
+        private String designation;
+        private String description;
+        private String caracteristiques;
+        private String referenceProduit;
+        private String lienProduit;
+        private Integer idCategorie;
+        private String unite;
+        private Integer quantite;
+    }
+
+    @Getter @Setter
+    public static class CompleterForm {
+        private List<LigneCandidat> candidats = new ArrayList<>();
     }
 
     @Getter @Setter

@@ -1,6 +1,7 @@
 package com.tovo.stock.service;
 
 import com.tovo.stock.dto.Forms;
+import com.tovo.stock.dto.PrixSuggestion;
 import com.tovo.stock.entity.*;
 import com.tovo.stock.repository.*;
 import org.springframework.data.domain.Page;
@@ -28,13 +29,19 @@ public class DemandeAchatService {
     private final LookupService lookup;
     private final ApprobationService approbationService;
     private final AuditService auditService;
+    private final ArticleRepository articleRepo;
+    private final ProduitCandidatService produitCandidatService;
+    private final PrixEstimationService prixEstimationService;
+    private final NotificationService notificationService;
 
     public DemandeAchatService(DemandeAchatRepository daRepo, DemandeAchatDetailRepository detailRepo,
                                DemandeAchatStatutRepository daStatutRepo, HistoriqueStatutDaRepository histRepo,
                                PrioriteRepository prioriteRepo, TypePrioriteRepository typePrioriteRepo,
                                HistoriquePrioriteRepository histPrioRepo, StockService stockService,
                                TypeStockRepository typeStockRepo, LookupService lookup,
-                               ApprobationService approbationService, AuditService auditService) {
+                               ApprobationService approbationService, AuditService auditService,
+                               ArticleRepository articleRepo, ProduitCandidatService produitCandidatService,
+                               PrixEstimationService prixEstimationService, NotificationService notificationService) {
         this.daRepo = daRepo;
         this.detailRepo = detailRepo;
         this.daStatutRepo = daStatutRepo;
@@ -47,6 +54,10 @@ public class DemandeAchatService {
         this.lookup = lookup;
         this.approbationService = approbationService;
         this.auditService = auditService;
+        this.articleRepo = articleRepo;
+        this.produitCandidatService = produitCandidatService;
+        this.prixEstimationService = prixEstimationService;
+        this.notificationService = notificationService;
     }
 
     public DemandeAchat get(Integer id) {
@@ -103,9 +114,6 @@ public class DemandeAchatService {
             throw new IllegalArgumentException("Utilisateur non identifié.");
         }
         if (form.getDateSouhaitee() == null) throw new IllegalArgumentException("La date souhaitée est obligatoire.");
-        if (form.getMontant() == null || form.getMontant().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Le montant estimé doit être strictement positif.");
-        }
         if (form.getCentreCout() == null || form.getCentreCout().isBlank()) {
             throw new IllegalArgumentException("Le centre de coût est obligatoire.");
         }
@@ -113,13 +121,26 @@ public class DemandeAchatService {
             throw new IllegalArgumentException("La justification est obligatoire.");
         }
         List<Forms.LigneDa> lignes = form.getLignes() == null ? List.of() : form.getLignes().stream()
-                .filter(l -> l != null && l.getIdArticle() != null && l.getQuantite() != null && l.getQuantite() > 0)
+                .filter(l -> l != null && l.getQuantite() != null && l.getQuantite() > 0
+                        && ("NOUVEAU_PRODUIT".equals(l.getTypeLigne())
+                        ? (l.getDesignation() != null && !l.getDesignation().isBlank())
+                        : l.getIdArticle() != null))
                 .toList();
-        if (lignes.isEmpty()) throw new IllegalArgumentException("La demande doit contenir au moins un article.");
-        Set<Integer> seen = new HashSet<>();
+        if (lignes.isEmpty()) throw new IllegalArgumentException("La demande doit contenir au moins un article ou un nouveau produit.");
+        Set<Integer> seenArticles = new HashSet<>();
+        Set<String> seenNouveaux = new HashSet<>();
         for (Forms.LigneDa l : lignes) {
-            if (!seen.add(l.getIdArticle())) {
-                throw new IllegalArgumentException("Un même article ne peut apparaître qu'une seule fois dans la demande.");
+            if ("NOUVEAU_PRODUIT".equals(l.getTypeLigne())) {
+                String norm = PrixEstimationService.normaliser(l.getDesignation());
+                if (norm.isEmpty()) throw new IllegalArgumentException("La désignation du nouveau produit est obligatoire.");
+                if (!seenNouveaux.add(norm)) {
+                    throw new IllegalArgumentException("Le nouveau produit « " + l.getDesignation().trim()
+                            + " » apparaît plusieurs fois dans la demande.");
+                }
+            } else {
+                if (!seenArticles.add(l.getIdArticle())) {
+                    throw new IllegalArgumentException("Un même article ne peut apparaître qu'une seule fois dans la demande.");
+                }
             }
         }
         Integer idDept = lookup.departementDeEmploye(user.getIdEmployee());
@@ -129,29 +150,99 @@ public class DemandeAchatService {
         da.setIdEmploye(user.getIdEmployee());
         da.setIdDepartement(idDept);
         da.setDateSouhaitee(form.getDateSouhaitee());
-        da.setMontant(form.getMontant());
+        da.setMontant(BigDecimal.ZERO);
         da.setCentreCout(form.getCentreCout().trim());
         da.setJustification(form.getJustification().trim());
         da.setDateCreation(LocalDateTime.now());
         daRepo.save(da);
 
+        BigDecimal total = BigDecimal.ZERO;
+        boolean validationAchatRequise = false;
         for (Forms.LigneDa l : lignes) {
             DemandeAchatDetail d = new DemandeAchatDetail();
             d.setIdDemandeAchat(da.getId());
-            d.setIdArticle(l.getIdArticle());
             d.setQuantite(l.getQuantite());
             d.setQuantiteLivree(0);
-            detailRepo.save(d);
+            if ("NOUVEAU_PRODUIT".equals(l.getTypeLigne())) {
+                String designation = l.getDesignation().trim();
+                String norm = PrixEstimationService.normaliser(designation);
+                var existant = articleRepo.findByDesignationNormalisee(norm);
+                if (existant.isPresent()) {
+                    throw new IllegalArgumentException("Le produit « " + designation + " » existe déjà dans le catalogue sous « "
+                            + existant.get().getVal() + " » : sélectionnez l'article existant.");
+                }
+                if (l.getPrixIndicatif() != null && l.getPrixIndicatif().compareTo(BigDecimal.ZERO) < 0) {
+                    throw new IllegalArgumentException("Le prix indicatif ne peut pas être négatif.");
+                }
+                PrixSuggestion sugg = prixEstimationService.proposerPourNouveauProduit(designation, l.getIdCategorie(), l.getPrixIndicatif());
+                d.setTypeLigne("NOUVEAU_PRODUIT");
+                d.setIdArticle(null);
+                d.setDesignation(designation);
+                d.setDescription(l.getDescription());
+                d.setCaracteristiques(l.getCaracteristiques());
+                d.setReferenceProduit(l.getReferenceProduit());
+                d.setLienProduit(l.getLienProduit());
+                d.setIdCategorie(l.getIdCategorie());
+                d.setUnite(l.getUnite() != null && !l.getUnite().isBlank() ? l.getUnite().trim() : "pièce");
+                d.setPrixUnitaireEstime(sugg.getPrix());
+                d.setSourcePrix(sugg.getSource());
+                d.setPrixStatut(sugg.getStatut());
+                d.setMontantLigne(sugg.getPrix() != null
+                        ? sugg.getPrix().multiply(BigDecimal.valueOf(l.getQuantite())).setScale(2, java.math.RoundingMode.HALF_UP) : null);
+                detailRepo.save(d);
+                ProduitCandidat candidat = produitCandidatService.creerCandidat(d, l, sugg);
+                auditService.log(user, "PRODUIT_CANDIDAT_CREE", "ProduitCandidat", candidat.getId(),
+                        "CAND-" + String.format("%06d", candidat.getId()),
+                        "Nouveau produit proposé : " + designation, null, sugg.getStatut(),
+                        "DA-" + String.format("%06d", da.getId()) + " ; " + sugg.getJustification());
+                validationAchatRequise = true;
+            } else {
+                Article article = articleRepo.findById(l.getIdArticle())
+                        .orElseThrow(() -> new IllegalArgumentException("Article introuvable (id=" + l.getIdArticle() + ")."));
+                if (Boolean.FALSE.equals(article.getActif())) {
+                    throw new IllegalArgumentException("L'article « " + article.getVal() + " » est inactif et ne peut plus être demandé.");
+                }
+                PrixSuggestion sugg = prixEstimationService.proposerPourArticle(article);
+                d.setTypeLigne("CATALOGUE");
+                d.setIdArticle(article.getId());
+                d.setDesignation(article.getVal());
+                d.setDescription(article.getDesce());
+                d.setIdCategorie(article.getIdCategorie());
+                d.setUnite(article.getUnite());
+                d.setPrixUnitaireEstime(sugg.getPrix());
+                d.setSourcePrix(sugg.getSource());
+                d.setPrixStatut(sugg.getStatut());
+                d.setMontantLigne(sugg.getPrix() != null
+                        ? sugg.getPrix().multiply(BigDecimal.valueOf(l.getQuantite())).setScale(2, java.math.RoundingMode.HALF_UP) : null);
+                detailRepo.save(d);
+                if (!"VALIDE_CATALOGUE".equals(sugg.getStatut())) validationAchatRequise = true;
+            }
+            if (d.getMontantLigne() != null) total = total.add(d.getMontantLigne());
         }
-        addHistorique(da.getId(), "creee", null);
+        da.setMontant(total.setScale(2, java.math.RoundingMode.HALF_UP));
+        daRepo.save(da);
+        addHistorique(da.getId(), validationAchatRequise ? "en_validation_achat" : "creee",
+                validationAchatRequise ? "Produit(s) ou prix à valider par le service achat" : null);
         Priorite p = new Priorite();
         p.setIdDemandeAchat(da.getId());
         prioriteRepo.save(p);
         String ref = "DA-" + String.format("%06d", da.getId());
         auditService.log(user, "CREATION_DA", "DemandeAchat", da.getId(), ref,
-                "Création de la demande d'achat " + ref, null, "creee",
-                "Montant estimé " + form.getMontant().stripTrailingZeros().toPlainString()
-                        + " Ar ; centre de coût " + form.getCentreCout().trim());
+                "Création de la demande d'achat " + ref, null, validationAchatRequise ? "en_validation_achat" : "creee",
+                "Montant estimé " + da.getMontant().toPlainString() + " Ar ; centre de coût " + form.getCentreCout().trim()
+                        + (validationAchatRequise ? " ; validation achat requise" : ""));
+        if (validationAchatRequise) {
+            notificationService.notifierRoles(java.util.List.of("achat"), "DA_VALIDATION_ACHAT",
+                    "Validation achat requise : " + ref,
+                    "Un produit hors catalogue ou un prix estimé doit être confirmé par le service achat.",
+                    "/da/" + da.getId() + "/validation-achat", ref);
+        } else {
+            notificationService.notifierDepartementParRole(da.getIdDepartement(), "chef_departement", "DA_A_VALIDER",
+                    "Nouvelle demande d'achat à valider : " + ref,
+                    lookup.nomEmploye(da.getIdEmploye()) + " a soumis une demande d'un montant estimé de "
+                            + da.getMontant().toPlainString() + " Ar.",
+                    "/da/" + da.getId() + "/validation", ref);
+        }
         return da.getId();
     }
 
@@ -186,8 +277,25 @@ public class DemandeAchatService {
         if (!"chef_departement".equals(role) && !"direction".equals(role)) {
             throw new IllegalStateException("Seul un chef de département (ou la direction) peut valider hiérarchiquement une DA.");
         }
-        if (!"creee".equals(statutVal(idDa))) {
-            throw new IllegalStateException("La demande n'est pas en attente de validation hiérarchique (statut actuel : " + statutVal(idDa) + ").");
+        String statutActuel = statutVal(idDa);
+        if (!"creee".equals(statutActuel) && !"validee_achat".equals(statutActuel)) {
+            throw new IllegalStateException("La demande n'est pas en attente de validation hiérarchique (statut actuel : " + statutActuel + ").");
+        }
+        List<DemandeAchatDetail> detailsValidation = detailRepo.findByIdDemandeAchat(idDa);
+        if (detailsValidation.isEmpty()) throw new IllegalStateException("La demande ne contient aucune ligne.");
+        boolean apresValidationAchat = "validee_achat".equals(statutActuel);
+        for (DemandeAchatDetail d : detailsValidation) {
+            if (d.getIdArticle() == null) {
+                throw new IllegalStateException("Toutes les lignes doivent être rattachées à un article validé (validation achat requise).");
+            }
+            boolean prixOk = "VALIDE_CATALOGUE".equals(d.getPrixStatut()) || "VALIDE_ACHAT".equals(d.getPrixStatut());
+            if (apresValidationAchat) {
+                if (d.getPrixUnitaireEstime() == null || !prixOk) {
+                    throw new IllegalStateException("Toutes les lignes doivent avoir un produit et un prix validés par le service achat.");
+                }
+            } else if (d.getPrixStatut() != null && !prixOk) {
+                throw new IllegalStateException("Toutes les lignes avec un prix estimé doivent être validées par le service achat.");
+            }
         }
         if ("chef_departement".equals(role)) {
             Integer deptUser = lookup.departementDeEmploye(user.getIdEmployee());
@@ -202,7 +310,19 @@ public class DemandeAchatService {
         String ref = "DA-" + String.format("%06d", idDa);
         auditService.log(user, "VALIDATION_HIERARCHIQUE", "DemandeAchat", idDa, ref,
                 (validee ? "Validation hiérarchique de " : "Rejet hiérarchique de ") + ref,
-                "creee", validee ? "validee" : "rejetee", "Motif : " + motifFinal);
+                statutActuel, validee ? "validee" : "rejetee", "Motif : " + motifFinal);
+        if (validee) {
+            notificationService.notifierEmploye(da.getIdEmploye(), "DA_VALIDEE", "Demande " + ref + " validée",
+                    "Votre demande d'achat a été validée hiérarchiquement et attend la vérification du stock.",
+                    "/da/" + idDa, ref);
+            notificationService.notifierRoles(java.util.List.of("magasinier"), "STOCK_A_VERIFIER",
+                    "Demande " + ref + " à vérifier en stock",
+                    "La demande a été validée hiérarchiquement : vérifiez le stock disponible.",
+                    "/da/" + idDa, ref);
+        } else {
+            notificationService.notifierEmploye(da.getIdEmploye(), "DA_REJETEE", "Demande " + ref + " rejetée",
+                    "Motif : " + motifFinal, "/da/" + idDa, ref);
+        }
     }
 
     @Transactional
@@ -244,12 +364,20 @@ public class DemandeAchatService {
             String msg = "Tous les articles sont livrés depuis le stock. La DA passe au statut « fini ».";
             auditService.log(user, "VERIFICATION_STOCK", "DemandeAchat", idDa, ref,
                     "Vérification du stock pour " + ref, etatAvant, "fini", msg);
+            notificationService.notifierEmploye(da.getIdEmploye(), "DA_FINIE", "Demande " + ref + " terminée",
+                    msg, "/da/" + idDa, ref);
             return msg;
         }
         String msg = totalLivre + " unité(s) livrée(s) depuis le stock disponible. Reliquat restant : "
                 + reliquatTotal + " unité(s) à consulter auprès des fournisseurs (proforma).";
         auditService.log(user, "VERIFICATION_STOCK", "DemandeAchat", idDa, ref,
                 "Vérification du stock pour " + ref, etatAvant, statutVal(idDa), msg);
+        notificationService.notifierEmploye(da.getIdEmploye(), "VERIFICATION_STOCK",
+                "Vérification du stock effectuée sur " + ref, msg, "/da/" + idDa, ref);
+        if (!toutLivre) {
+            notificationService.notifierRoles(java.util.List.of("achat"), "RELIQUAT_A_CONSULTER",
+                    "Reliquat à consulter pour " + ref, msg, "/da/" + idDa, ref);
+        }
         return msg;
     }
 
@@ -391,5 +519,15 @@ public class DemandeAchatService {
         auditService.log(user, "APPROBATION_DA", "DemandeAchat", idDa, ref,
                 (approuvee ? "Approbation finale de " : "Rejet final de ") + ref,
                 etatAvant, approuvee ? "approuvee" : "rejetee", "Motif : " + motifHist);
+        if (approuvee) {
+            notificationService.notifierEmploye(da.getIdEmploye(), "DA_APPROUVEE", "Demande " + ref + " approuvée",
+                    "Votre demande d'achat a été approuvée par la Direction Générale.", "/da/" + idDa, ref);
+            notificationService.notifierRoles(java.util.List.of("achat"), "DA_APPROUVEE",
+                    "Commande à créer pour " + ref, "La DA est approuvée : créez le bon de commande.",
+                    "/bc/form?daId=" + idDa, ref);
+        } else {
+            notificationService.notifierEmploye(da.getIdEmploye(), "DA_REJETEE", "Demande " + ref + " rejetée",
+                    "Motif : " + motifHist, "/da/" + idDa, ref);
+        }
     }
 }
