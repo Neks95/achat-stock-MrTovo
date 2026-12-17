@@ -4,6 +4,7 @@ import com.tovo.stock.config.SessionKeys;
 import com.tovo.stock.dto.Forms;
 import com.tovo.stock.entity.*;
 import com.tovo.stock.repository.*;
+import com.tovo.stock.service.AccesService;
 import com.tovo.stock.service.DemandeAchatService;
 import com.tovo.stock.service.LookupService;
 import com.tovo.stock.service.ProformaService;
@@ -27,11 +28,12 @@ public class ProformaController {
     private final DemandeAchatDetailRepository daDetailRepo;
     private final ArticleRepository articleRepo;
     private final LookupService lookup;
+    private final AccesService acces;
 
     public ProformaController(ProformaService proformaService, DemandeAchatService daService,
                               ProformaStatutRepository statutRepo, FournisseurRepository fournisseurRepo,
                               DemandeAchatRepository daRepo, DemandeAchatDetailRepository daDetailRepo,
-                              ArticleRepository articleRepo, LookupService lookup) {
+                              ArticleRepository articleRepo, LookupService lookup, AccesService acces) {
         this.proformaService = proformaService;
         this.daService = daService;
         this.statutRepo = statutRepo;
@@ -40,6 +42,7 @@ public class ProformaController {
         this.daDetailRepo = daDetailRepo;
         this.articleRepo = articleRepo;
         this.lookup = lookup;
+        this.acces = acces;
     }
 
     @GetMapping("/proforma")
@@ -49,7 +52,12 @@ public class ProformaController {
                        @RequestParam(required = false) Integer fournisseurId,
                        @RequestParam(defaultValue = "0") int page,
                        @RequestParam(defaultValue = "10") int size,
-                       Model model) {
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutVoirProformas(user)) {
+            ra.addFlashAttribute("error", "La consultation des proformas est réservée au service achat et à la direction.");
+            return "redirect:/";
+        }
         Page<Proforma> resultats = proformaService.rechercher(q, statutId, daId, fournisseurId, page, size);
         model.addAttribute("resultats", resultats);
         model.addAttribute("statuts", statutRepo.findAll());
@@ -73,7 +81,13 @@ public class ProformaController {
     }
 
     @GetMapping("/da/{id}/proforma-form")
-    public String form(@PathVariable Integer id, Model model) {
+    public String form(@PathVariable Integer id,
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirProforma(user)) {
+            ra.addFlashAttribute("error", "Seul le service achat (ou la direction) peut saisir un proforma.");
+            return "redirect:/da/" + id;
+        }
         DemandeAchat da = daService.get(id);
         Forms.ProformaForm form = new Forms.ProformaForm();
         form.setIdDemandeAchat(id);
@@ -97,6 +111,10 @@ public class ProformaController {
     public String create(@ModelAttribute("form") Forms.ProformaForm form,
                          @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                          Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirProforma(user)) {
+            ra.addFlashAttribute("error", "Seul le service achat (ou la direction) peut saisir un proforma.");
+            return "redirect:/";
+        }
         try {
             Integer id = proformaService.createProforma(form, user);
             ra.addFlashAttribute("success", "Proforma PF-" + String.format("%06d", id) + " enregistré.");
@@ -112,7 +130,13 @@ public class ProformaController {
     }
 
     @GetMapping("/proforma/{id}")
-    public String fiche(@PathVariable Integer id, Model model) {
+    public String fiche(@PathVariable Integer id,
+                        @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                        Model model, RedirectAttributes ra) {
+        if (!acces.peutVoirProformas(user)) {
+            ra.addFlashAttribute("error", "La consultation des proformas est réservée au service achat et à la direction.");
+            return "redirect:/";
+        }
         Proforma p = proformaService.get(id);
         model.addAttribute("proforma", p);
         model.addAttribute("details", proformaService.details(id));

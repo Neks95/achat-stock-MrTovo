@@ -4,6 +4,7 @@ import com.tovo.stock.config.SessionKeys;
 import com.tovo.stock.dto.Forms;
 import com.tovo.stock.entity.*;
 import com.tovo.stock.repository.*;
+import com.tovo.stock.service.AccesService;
 import com.tovo.stock.service.BonCommandeService;
 import com.tovo.stock.service.DemandeAchatService;
 import com.tovo.stock.service.LookupService;
@@ -33,13 +34,14 @@ public class BcController {
     private final BonDeCommandeRepository bcRepo;
     private final BonDeLivraisonRepository blRepo;
     private final BonDeReceptionRepository brRepo;
+    private final AccesService acces;
 
     public BcController(BonCommandeService bcService, DemandeAchatService daService,
                         ProformaService proformaService, LookupService lookup,
                         BonDeCommandeStatutRepository statutRepo, FournisseurRepository fournisseurRepo,
                         DemandeAchatRepository daRepo, HistoriqueStatutDaRepository histRepo,
                         BonDeCommandeRepository bcRepo, BonDeLivraisonRepository blRepo,
-                        BonDeReceptionRepository brRepo) {
+                        BonDeReceptionRepository brRepo, AccesService acces) {
         this.bcService = bcService;
         this.daService = daService;
         this.proformaService = proformaService;
@@ -51,6 +53,7 @@ public class BcController {
         this.bcRepo = bcRepo;
         this.blRepo = blRepo;
         this.brRepo = brRepo;
+        this.acces = acces;
     }
 
     @GetMapping("/bc")
@@ -59,7 +62,12 @@ public class BcController {
                        @RequestParam(required = false) Integer fournisseurId,
                        @RequestParam(defaultValue = "0") int page,
                        @RequestParam(defaultValue = "10") int size,
-                       Model model) {
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutVoirBc(user)) {
+            ra.addFlashAttribute("error", "La consultation des bons de commande est réservée aux services achat, finance, magasinage et à la direction.");
+            return "redirect:/";
+        }
         Page<BonDeCommande> resultats = bcService.rechercher(q, statutId, fournisseurId, page, size);
         model.addAttribute("resultats", resultats);
         model.addAttribute("statuts", statutRepo.findAll());
@@ -102,7 +110,13 @@ public class BcController {
     }
 
     @GetMapping("/bc/form")
-    public String form(@RequestParam(required = false) Integer daId, Model model, RedirectAttributes ra) {
+    public String form(@RequestParam(required = false) Integer daId,
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirBc(user)) {
+            ra.addFlashAttribute("error", "Seul le service achat (ou la direction) peut créer un bon de commande.");
+            return "redirect:/bc";
+        }
         if (daId == null) {
             populateFormModel(model, null);
             model.addAttribute("form", new Forms.BcForm());
@@ -137,6 +151,10 @@ public class BcController {
     public String create(@ModelAttribute("form") Forms.BcForm form,
                          @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                          Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirBc(user)) {
+            ra.addFlashAttribute("error", "Seul le service achat (ou la direction) peut créer un bon de commande.");
+            return "redirect:/bc";
+        }
         try {
             Integer id = bcService.createBC(form, user);
             ra.addFlashAttribute("success", "Bon de commande BC-" + String.format("%06d", id) + " créé.");
@@ -149,15 +167,28 @@ public class BcController {
     }
 
     @GetMapping("/bc/{id}")
-    public String fiche(@PathVariable Integer id, Model model) {
+    public String fiche(@PathVariable Integer id,
+                        @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                        Model model, RedirectAttributes ra) {
         BonDeCommande bc = bcService.get(id);
+        boolean roleGlobal = acces.peutVoirBc(user);
+        if (!roleGlobal) {
+            DemandeAchat daLiee = daService.get(bc.getIdDemandeAchat());
+            if (!acces.peutVoirDa(user, daLiee)) {
+                ra.addFlashAttribute("error", "Vous n'êtes pas autorisé à consulter ce bon de commande.");
+                return "redirect:/";
+            }
+        }
+        model.addAttribute("lectureSeule", !roleGlobal);
         model.addAttribute("bc", bc);
         model.addAttribute("details", bcService.details(id));
         model.addAttribute("total", lookup.totalBC(id));
         model.addAttribute("statutVal", lookup.valBcStatut(bc.getIdStatut()));
         model.addAttribute("da", daService.get(bc.getIdDemandeAchat()));
         model.addAttribute("fournisseur", lookup.fournisseur(bc.getIdFournisseur()));
-        model.addAttribute("proforma", proformaService.get(bc.getIdProforma()));
+        boolean peutVoirProforma = acces.peutVoirProformas(user);
+        model.addAttribute("peutVoirProforma", peutVoirProforma);
+        model.addAttribute("proforma", peutVoirProforma ? proformaService.get(bc.getIdProforma()) : null);
         model.addAttribute("bls", blRepo.findByIdBCOrderByDateDescIdDesc(id));
         model.addAttribute("brs", brRepo.findByIdBCOrderByDateDescIdDesc(id));
         return "bc-fiche";

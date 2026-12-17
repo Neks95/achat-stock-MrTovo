@@ -316,14 +316,40 @@ public class ProformaService {
         String refDa = "DA-" + String.format("%06d", idDa);
         auditService.log(user, "SOUMISSION_DA", "DemandeAchat", idDa, refDa,
                 "Soumission de " + refDa + " pour approbation", "validee", "soumise", motifHist);
-        notificationService.notifierRoles(java.util.List.of("direction"), "APPROBATION_ATTENTE",
-                "Demande " + refDa + " en attente d'approbation",
-                "Offre " + lookup.nomFournisseur(selected.getIdFournisseur()) + " retenue (" + motifHist + ").",
-                "/da/" + idDa + "/approbation", refDa);
-        daRepo.findById(idDa).ifPresent(da -> notificationService.notifierEmploye(da.getIdEmploye(), "DA_SOUMISE",
-                "Demande " + refDa + " soumise pour approbation",
-                "L'offre " + lookup.nomFournisseur(selected.getIdFournisseur()) + " a été retenue.",
-                "/da/" + idDa, refDa));
+        DemandeAchat da = daRepo.findById(idDa).orElse(null);
+        boolean autoApprouvee = da != null && lookup.estUtilisateurDirection(da.getIdEmploye());
+        if (autoApprouvee) {
+            // Règle métier : une DA créée par la Direction Générale est auto-approuvée (approbation finale ignorée).
+            DemandeAchatStatut statutApprouvee = daStatutRepo.findByVal("approuvee").orElseThrow();
+            HistoriqueStatutDa ha = new HistoriqueStatutDa();
+            ha.setIdDemandeAchat(idDa);
+            ha.setIdStatut(statutApprouvee.getId());
+            ha.setDate(LocalDateTime.now());
+            ha.setMotif("Auto-approbation : DA créée par la Direction Générale");
+            histStatutRepo.save(ha);
+            auditService.log(user, "AUTO_APPROBATION_DA", "DemandeAchat", idDa, refDa,
+                    "Auto-approbation de " + refDa + " (approbation finale)", "soumise", "approuvee",
+                    "Demande créée par la Direction Générale : approbation finale automatique ; " + motifHist);
+            notificationService.notifierRoles(java.util.List.of("achat"), "DA_APPROUVEE",
+                    "Commande à créer pour " + refDa,
+                    "La DA est approuvée automatiquement (Direction Générale) : créez le bon de commande.",
+                    "/bc/form?daId=" + idDa, refDa);
+            notificationService.notifierEmploye(da.getIdEmploye(), "DA_APPROUVEE",
+                    "Demande " + refDa + " approuvée",
+                    "Votre demande d'achat a été approuvée automatiquement (créée par la Direction Générale).",
+                    "/da/" + idDa, refDa);
+        } else {
+            notificationService.notifierRoles(java.util.List.of("direction"), "APPROBATION_ATTENTE",
+                    "Demande " + refDa + " en attente d'approbation",
+                    "Offre " + lookup.nomFournisseur(selected.getIdFournisseur()) + " retenue (" + motifHist + ").",
+                    "/da/" + idDa + "/approbation", refDa);
+            if (da != null) {
+                notificationService.notifierEmploye(da.getIdEmploye(), "DA_SOUMISE",
+                        "Demande " + refDa + " soumise pour approbation",
+                        "L'offre " + lookup.nomFournisseur(selected.getIdFournisseur()) + " a été retenue.",
+                        "/da/" + idDa, refDa);
+            }
+        }
         return selected.getId();
     }
 }

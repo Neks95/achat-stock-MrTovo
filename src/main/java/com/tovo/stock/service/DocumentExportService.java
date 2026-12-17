@@ -77,7 +77,7 @@ public class DocumentExportService {
                 .addMeta("Département", lookup.nomDepartement(da.getIdDepartement()))
                 .addMeta("Date de création", lookup.formatDateTime(da.getDateCreation()))
                 .addMeta("Date souhaitée", lookup.formatDate(da.getDateSouhaitee()))
-                .addMeta("Centre de coût", da.getCentreCout())
+                .addMeta("Centre de coût", lookup.libelleCentreCout(da.getIdCentreCout()))
                 .addMeta("Montant estimé", lookup.fmtMontant(da.getMontant()))
                 .addMeta("Priorité prix max", pr.getPrix() != null ? lookup.fmtMontant(pr.getPrix()) : "Non définie")
                 .addMeta("Priorité délai livraison max", pr.getDelaiLivraison() != null ? pr.getDelaiLivraison() + " jour(s)" : "Non définie")

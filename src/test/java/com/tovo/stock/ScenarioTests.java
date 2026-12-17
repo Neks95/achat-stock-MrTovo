@@ -50,13 +50,14 @@ class ScenarioTests {
     @Autowired FactureRepository factureRepo;
     @Autowired PaiementRepository paiementRepo;
     @Autowired NotificationService notificationService;
+    @Autowired ApprobationService approbationService;
 
     private Utilisateur u(int id) { return utilisateurRepo.findById(id).orElseThrow(); }
 
     private Forms.DaForm daForm(String centre, Forms.LigneDa... lignes) {
         Forms.DaForm f = new Forms.DaForm();
         f.setDateSouhaitee(LocalDate.now().plusDays(15));
-        f.setCentreCout(centre);
+        f.setIdCentreCout(1);
         f.setJustification("Test scénario " + centre);
         f.setLignes(new ArrayList<>(List.of(lignes)));
         return f;
@@ -202,6 +203,40 @@ class ScenarioTests {
                 () -> creerPaiement(idFac2, fac2Debloquee.getMontantTTC().add(new BigDecimal("1000")), 3, lala));
         creerPaiement(idFac2, new BigDecimal("5000000"), 5, lala);
         assertEquals("partiellement_payee", lookup.valFactureStatut(factureRepo.findById(idFac2).orElseThrow().getIdStatut()));
+    }
+
+    @Test
+    void daDirectionAutoApprouveeJusquAuBonDeCommande() {
+        Utilisateur hery = u(1), jean = u(3), toky = u(2), lala = u(4);
+        Integer idDa = daService.createDA(daForm("DIRECTION-AUTO", ligneArticle(10, 10)), hery);
+        assertEquals("validee", daService.statutVal(idDa));
+        assertTrue(approbationService.steps(idDa).isEmpty());
+
+        String msgStock = daService.verifierStock(idDa, jean);
+        assertTrue(msgStock.contains("livrée"));
+        assertEquals("validee", daService.statutVal(idDa));
+
+        daService.addDeliveryPriority(idDa, hery, 10);
+        daService.addPricePriority(idDa, lala, new BigDecimal("30000000"), 30);
+        Integer pf1 = creerProforma(idDa, 1, 6, "4700000", 8, 30, toky);
+        Integer pf2 = creerProforma(idDa, 2, 6, "4800000", 6, 45, toky);
+        Integer pf3 = creerProforma(idDa, 3, 6, "4650000", 12, 60, toky);
+        List<OffreScore> offres = proformaService.suggererMeilleureOffre(idDa);
+        Integer idRecommande = offres.stream().filter(OffreScore::isRecommande).findFirst().orElseThrow().getProforma().getId();
+
+        proformaService.sendChoice(idDa, idRecommande, toky, "");
+        assertEquals("approuvee", daService.statutVal(idDa));
+
+        String ref = "DA-" + String.format("%06d", idDa);
+        assertTrue(notificationService.lister(toky).stream()
+                .anyMatch(n -> "DA_APPROUVEE".equals(n.getType()) && ref.equals(n.getReference())));
+
+        Proforma pfChoisi = proformaService.get(idRecommande);
+        BigDecimal prixUnitaire = pfChoisi.getId().equals(pf2) ? new BigDecimal("4800000")
+                : (pfChoisi.getId().equals(pf1) ? new BigDecimal("4700000") : new BigDecimal("4650000"));
+        Integer idBC = creerBC(idDa, pfChoisi.getId(), pfChoisi.getIdFournisseur(), prixUnitaire, toky);
+        assertNotNull(idBC);
+        assertEquals("en_attente", bcService.statutVal(idBC));
     }
 
     private Integer creerBC(Integer idDa, Integer idProforma, Integer idFournisseur, BigDecimal prix, Utilisateur achat) {

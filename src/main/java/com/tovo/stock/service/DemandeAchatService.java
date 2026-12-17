@@ -33,6 +33,7 @@ public class DemandeAchatService {
     private final ProduitCandidatService produitCandidatService;
     private final PrixEstimationService prixEstimationService;
     private final NotificationService notificationService;
+    private final CentreCoutRepository centreCoutRepo;
 
     public DemandeAchatService(DemandeAchatRepository daRepo, DemandeAchatDetailRepository detailRepo,
                                DemandeAchatStatutRepository daStatutRepo, HistoriqueStatutDaRepository histRepo,
@@ -41,7 +42,8 @@ public class DemandeAchatService {
                                TypeStockRepository typeStockRepo, LookupService lookup,
                                ApprobationService approbationService, AuditService auditService,
                                ArticleRepository articleRepo, ProduitCandidatService produitCandidatService,
-                               PrixEstimationService prixEstimationService, NotificationService notificationService) {
+                               PrixEstimationService prixEstimationService, NotificationService notificationService,
+                               CentreCoutRepository centreCoutRepo) {
         this.daRepo = daRepo;
         this.detailRepo = detailRepo;
         this.daStatutRepo = daStatutRepo;
@@ -58,6 +60,7 @@ public class DemandeAchatService {
         this.produitCandidatService = produitCandidatService;
         this.prixEstimationService = prixEstimationService;
         this.notificationService = notificationService;
+        this.centreCoutRepo = centreCoutRepo;
     }
 
     public DemandeAchat get(Integer id) {
@@ -114,8 +117,13 @@ public class DemandeAchatService {
             throw new IllegalArgumentException("Utilisateur non identifié.");
         }
         if (form.getDateSouhaitee() == null) throw new IllegalArgumentException("La date souhaitée est obligatoire.");
-        if (form.getCentreCout() == null || form.getCentreCout().isBlank()) {
+        if (form.getIdCentreCout() == null) {
             throw new IllegalArgumentException("Le centre de coût est obligatoire.");
+        }
+        CentreCout centreCout = centreCoutRepo.findById(form.getIdCentreCout())
+                .orElseThrow(() -> new IllegalArgumentException("Centre de coût introuvable."));
+        if (Boolean.FALSE.equals(centreCout.getActif())) {
+            throw new IllegalArgumentException("Le centre de coût « " + centreCout.getCode() + " » est inactif.");
         }
         if (form.getJustification() == null || form.getJustification().isBlank()) {
             throw new IllegalArgumentException("La justification est obligatoire.");
@@ -143,6 +151,11 @@ public class DemandeAchatService {
                 }
             }
         }
+        String roleCreateur = lookup.roleVal(user.getIdRole());
+        if (!List.of("direction", "employee", "representant_departement", "chef_service", "chef_departement").contains(roleCreateur)) {
+            throw new IllegalStateException("Votre rôle ne permet pas de créer une demande d'achat.");
+        }
+        boolean autoApprouvee = "direction".equals(roleCreateur);
         Integer idDept = lookup.departementDeEmploye(user.getIdEmployee());
         if (idDept == null) throw new IllegalStateException("Impossible de déterminer le département du demandeur.");
 
@@ -151,7 +164,7 @@ public class DemandeAchatService {
         da.setIdDepartement(idDept);
         da.setDateSouhaitee(form.getDateSouhaitee());
         da.setMontant(BigDecimal.ZERO);
-        da.setCentreCout(form.getCentreCout().trim());
+        da.setIdCentreCout(centreCout.getId());
         da.setJustification(form.getJustification().trim());
         da.setDateCreation(LocalDateTime.now());
         daRepo.save(da);
@@ -221,21 +234,35 @@ public class DemandeAchatService {
         }
         da.setMontant(total.setScale(2, java.math.RoundingMode.HALF_UP));
         daRepo.save(da);
-        addHistorique(da.getId(), validationAchatRequise ? "en_validation_achat" : "creee",
+        String statutInitial = validationAchatRequise ? "en_validation_achat" : "creee";
+        addHistorique(da.getId(), statutInitial,
                 validationAchatRequise ? "Produit(s) ou prix à valider par le service achat" : null);
         Priorite p = new Priorite();
         p.setIdDemandeAchat(da.getId());
         prioriteRepo.save(p);
         String ref = "DA-" + String.format("%06d", da.getId());
         auditService.log(user, "CREATION_DA", "DemandeAchat", da.getId(), ref,
-                "Création de la demande d'achat " + ref, null, validationAchatRequise ? "en_validation_achat" : "creee",
-                "Montant estimé " + da.getMontant().toPlainString() + " Ar ; centre de coût " + form.getCentreCout().trim()
+                "Création de la demande d'achat " + ref, null, statutInitial,
+                "Montant estimé " + da.getMontant().toPlainString() + " Ar ; centre de coût " + centreCout.getCode()
                         + (validationAchatRequise ? " ; validation achat requise" : ""));
         if (validationAchatRequise) {
             notificationService.notifierRoles(java.util.List.of("achat"), "DA_VALIDATION_ACHAT",
                     "Validation achat requise : " + ref,
                     "Un produit hors catalogue ou un prix estimé doit être confirmé par le service achat.",
                     "/da/" + da.getId() + "/validation-achat", ref);
+        } else if (autoApprouvee) {
+            // Règle métier : une DA créée par la Direction Générale est auto-approuvée (validation hiérarchique ignorée).
+            addHistorique(da.getId(), "validee", "Auto-approbation : DA créée par la Direction Générale");
+            auditService.log(user, "AUTO_APPROBATION_DA", "DemandeAchat", da.getId(), ref,
+                    "Auto-approbation de " + ref + " (validation hiérarchique)", "creee", "validee",
+                    "Demande créée par la Direction Générale : validation hiérarchique automatique");
+            notificationService.notifierEmploye(da.getIdEmploye(), "DA_VALIDEE", "Demande " + ref + " auto-approuvée",
+                    "Votre demande d'achat a été validée automatiquement (créée par la Direction Générale) : vérification du stock requise.",
+                    "/da/" + da.getId(), ref);
+            notificationService.notifierRoles(java.util.List.of("magasinier"), "STOCK_A_VERIFIER",
+                    "Demande " + ref + " à vérifier en stock",
+                    "La demande a été auto-approuvée : vérifiez le stock disponible.",
+                    "/da/" + da.getId(), ref);
         } else {
             notificationService.notifierDepartementParRole(da.getIdDepartement(), "chef_departement", "DA_A_VALIDER",
                     "Nouvelle demande d'achat à valider : " + ref,
@@ -247,6 +274,14 @@ public class DemandeAchatService {
     }
 
     public Page<DemandeAchat> rechercher(String q, Integer statutId, Integer departementId, int page, int size) {
+        return rechercher(q, statutId, departementId, null, page, size);
+    }
+
+    /**
+     * Recherche paginée des DA avec périmètre optionnel par employé (utilisé pour l'employé simple).
+     */
+    public Page<DemandeAchat> rechercher(String q, Integer statutId, Integer departementId, Integer idEmploye,
+                                         int page, int size) {
         List<DemandeAchat> all = new ArrayList<>(daRepo.findAll());
         all.sort(Comparator.comparing(DemandeAchat::getDateCreation, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(DemandeAchat::getId, Comparator.reverseOrder()));
@@ -254,10 +289,11 @@ public class DemandeAchatService {
         List<DemandeAchat> filtered = all.stream().filter(d -> {
             if (statutId != null && !Objects.equals(statutId(d.getId()), statutId)) return false;
             if (departementId != null && !Objects.equals(d.getIdDepartement(), departementId)) return false;
+            if (idEmploye != null && !Objects.equals(d.getIdEmploye(), idEmploye)) return false;
             if (!query.isEmpty()) {
                 String num = String.format("da-%06d", d.getId());
                 String hay = (num + " " + String.valueOf(d.getJustification()) + " "
-                        + String.valueOf(d.getCentreCout()) + " " + lookup.nomEmploye(d.getIdEmploye()) + " "
+                        + lookup.libelleCentreCout(d.getIdCentreCout()) + " " + lookup.nomEmploye(d.getIdEmploye()) + " "
                         + lookup.nomDepartement(d.getIdDepartement())).toLowerCase();
                 if (!hay.contains(query)) return false;
             }

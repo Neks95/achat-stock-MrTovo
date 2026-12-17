@@ -21,6 +21,7 @@
                 <div class="hero-actions">
                     <a class="btn btn-outline" th:if="${roleVal == 'representant_departement' or roleVal == 'chef_departement' or roleVal == 'employee' or roleVal == 'chef_service' or roleVal == 'direction'}" th:href="@{/da/form}">+ Nouvelle demande</a>
                     <a class="btn btn-outline" th:href="@{/da}">Demandes d'achat</a>
+                    <a class="btn btn-outline" th:href="@{/suivi}">Suivi des demandes</a>
                     <a class="btn btn-outline" th:if="${canAudit}" th:href="@{/audit}">Journal d'audit</a>
                 </div>
             </div>
@@ -31,17 +32,17 @@
                     <div class="value" th:text="${nbDa}">0</div>
                     <div class="hint" th:text="${daEnAttente} + ' en cours de traitement'">0 en cours</div>
                 </div>
-                <div class="stat stat-warning">
+                <div class="stat stat-warning" th:if="${canBc}">
                     <div class="label">Bons de commande</div>
                     <div class="value" th:text="${nbBc}">0</div>
                     <div class="hint">Commandes fournisseurs enregistrées</div>
                 </div>
-                <div class="stat stat-success">
+                <div class="stat stat-success" th:if="${canFacture}">
                     <div class="label">Factures à régler</div>
                     <div class="value" th:text="${nbFacturesNonReglees}">0</div>
                     <div class="hint" th:text="${lookup.fmtMontantEntier(resteTotal)} + ' restant à payer'">0 Ar</div>
                 </div>
-                <div class="stat stat-danger">
+                <div class="stat stat-danger" th:if="${canStock}">
                     <div class="label">Alertes de stock</div>
                     <div class="value" th:text="${nombreAlertes}">0</div>
                     <div class="hint" th:text="${nbArticles} + ' articles référencés'">0 articles</div>
@@ -97,7 +98,7 @@
                     </div>
                 </div>
 
-                <div class="card">
+                <div class="card" th:if="${canStock}">
                     <div class="card-header">
                         <h2>Alertes de stock <span class="badge badge-rejetee" th:if="${nombreAlertes > 0}" th:text="${nombreAlertes}"></span></h2>
                         <a class="btn btn-outline btn-sm" th:href="@{/stock}">Voir le stock</a>
@@ -155,6 +156,7 @@
                 <h2>Accès rapides selon votre rôle</h2>
                 <div class="flex">
                     <a class="btn btn-outline" th:if="${roleVal == 'representant_departement' or roleVal == 'chef_departement' or roleVal == 'employee' or roleVal == 'chef_service'}" th:href="@{/da/form}">Exprimer un besoin</a>
+                    <a class="btn btn-outline" th:href="@{/suivi}">Suivre l'avancement d'une demande</a>
                     <a class="btn btn-outline" th:if="${roleVal == 'chef_departement' or roleVal == 'direction'}" th:href="@{/da}">Valider les demandes créées</a>
                     <a class="btn btn-outline" th:if="${roleVal == 'magasinier' or roleVal == 'achat' or roleVal == 'direction'}" th:href="@{/da/verifier-stock}">Vérifier le stock d'une DA</a>
                     <a class="btn btn-outline" th:if="${roleVal == 'achat' or roleVal == 'direction'}" th:href="@{/proforma}">Comparer les proformas</a>

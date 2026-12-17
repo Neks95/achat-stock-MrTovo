@@ -26,12 +26,14 @@ public class ValidationAchatController {
     private final ValidationAchatRepository validationRepo;
     private final PrixEstimationService prixEstimationService;
     private final LookupService lookup;
+    private final AccesService acces;
 
     public ValidationAchatController(DemandeAchatService daService, ValidationAchatService validationService,
                                      ProduitCandidatService candidatService, ProduitCandidatRepository candidatRepo,
                                      DemandeAchatDetailRepository detailRepo, ArticleRepository articleRepo,
                                      CategorieArticleRepository categorieRepo, ValidationAchatRepository validationRepo,
-                                     PrixEstimationService prixEstimationService, LookupService lookup) {
+                                     PrixEstimationService prixEstimationService, LookupService lookup,
+                                     AccesService acces) {
         this.daService = daService;
         this.validationService = validationService;
         this.candidatService = candidatService;
@@ -42,11 +44,7 @@ public class ValidationAchatController {
         this.validationRepo = validationRepo;
         this.prixEstimationService = prixEstimationService;
         this.lookup = lookup;
-    }
-
-    private boolean estAchat(Utilisateur user) {
-        String role = lookup.roleVal(user.getIdRole());
-        return "achat".equals(role) || "direction".equals(role);
+        this.acces = acces;
     }
 
     private void populateValidationModel(Model model, Integer idDa) {
@@ -76,7 +74,7 @@ public class ValidationAchatController {
     public String validationForm(@PathVariable Integer id,
                                  @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                                  Model model, RedirectAttributes ra) {
-        if (!estAchat(user)) {
+        if (!acces.peutValiderAchat(user)) {
             ra.addFlashAttribute("error", "Seul le service achat (ou la direction) peut valider les produits et les prix.");
             return "redirect:/da/" + id;
         }
@@ -97,6 +95,10 @@ public class ValidationAchatController {
                                    @RequestParam(required = false) String motif,
                                    @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                                    Model model, RedirectAttributes ra) {
+        if (!acces.peutValiderAchat(user)) {
+            ra.addFlashAttribute("error", "Seul le service achat (ou la direction) peut valider les produits et les prix.");
+            return "redirect:/da/" + id;
+        }
         try {
             validationService.validerPrixLigne(id, idDetail, prix, motif, user);
             return redirigerApresValidation(id, ra, "Prix validé pour la ligne.");
@@ -119,6 +121,10 @@ public class ValidationAchatController {
                                   @RequestParam(required = false) String motif,
                                   @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                                   Model model, RedirectAttributes ra) {
+        if (!acces.peutValiderAchat(user)) {
+            ra.addFlashAttribute("error", "Seul le service achat (ou la direction) peut valider les produits et les prix.");
+            return "redirect:/da/" + id;
+        }
         try {
             if (idArticleExistant != null) {
                 // Fusion : désignation/catégorie reprises de l'article existant, pas du formulaire
@@ -140,6 +146,10 @@ public class ValidationAchatController {
                                      @RequestParam(required = false) String motif,
                                      @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                                      Model model, RedirectAttributes ra) {
+        if (!acces.peutValiderAchat(user)) {
+            ra.addFlashAttribute("error", "Seul le service achat (ou la direction) peut demander un complément.");
+            return "redirect:/da/" + id;
+        }
         try {
             validationService.demanderComplement(id, idCandidat, motif, user);
             ra.addFlashAttribute("success", "Complément demandé au demandeur : la DA passe au statut « à compléter ».");
@@ -156,6 +166,10 @@ public class ValidationAchatController {
                                   @RequestParam(required = false) String motif,
                                   @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                                   Model model, RedirectAttributes ra) {
+        if (!acces.peutValiderAchat(user)) {
+            ra.addFlashAttribute("error", "Seul le service achat (ou la direction) peut rejeter un produit candidat.");
+            return "redirect:/da/" + id;
+        }
         try {
             validationService.rejeterCandidat(id, idCandidat, motif, user);
             ra.addFlashAttribute("success", "Produit candidat rejeté.");
@@ -226,6 +240,12 @@ public class ValidationAchatController {
                             @ModelAttribute("form") Forms.CompleterForm form,
                             @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                             Model model, RedirectAttributes ra) {
+        DemandeAchat daControle = daService.get(id);
+        String roleCreateur = lookup.roleVal(user.getIdRole());
+        if (!Objects.equals(daControle.getIdEmploye(), user.getIdEmployee()) && !"direction".equals(roleCreateur)) {
+            ra.addFlashAttribute("error", "Seul le demandeur (ou la direction) peut compléter cette demande.");
+            return "redirect:/da/" + id;
+        }
         try {
             validationService.completerCandidats(id, form, user);
             ra.addFlashAttribute("success", "Complément envoyé : la DA repasse en validation achat.");

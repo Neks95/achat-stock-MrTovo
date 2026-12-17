@@ -4,9 +4,11 @@ import com.tovo.stock.config.SessionKeys;
 import com.tovo.stock.dto.Forms;
 import com.tovo.stock.entity.*;
 import com.tovo.stock.repository.*;
+import com.tovo.stock.service.AccesService;
 import com.tovo.stock.service.BonCommandeService;
 import com.tovo.stock.service.BonLivraisonService;
 import com.tovo.stock.service.BonReceptionService;
+import com.tovo.stock.service.DemandeAchatService;
 import com.tovo.stock.service.LookupService;
 import org.springframework.data.domain.Page;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -28,11 +30,13 @@ public class BrController {
     private final BonDeLivraisonRepository blRepo;
     private final BonDeCommandeDetailRepository bcDetailRepo;
     private final LookupService lookup;
+    private final AccesService acces;
+    private final DemandeAchatService daService;
 
     public BrController(BonReceptionService brService, BonLivraisonService blService,
                         BonCommandeService bcService, com.tovo.stock.repository.BonDeCommandeRepository bcRepo,
                         BonDeLivraisonRepository blRepo, BonDeCommandeDetailRepository bcDetailRepo,
-                        LookupService lookup) {
+                        LookupService lookup, AccesService acces, DemandeAchatService daService) {
         this.brService = brService;
         this.blService = blService;
         this.bcService = bcService;
@@ -40,6 +44,8 @@ public class BrController {
         this.blRepo = blRepo;
         this.bcDetailRepo = bcDetailRepo;
         this.lookup = lookup;
+        this.acces = acces;
+        this.daService = daService;
     }
 
     @GetMapping("/br")
@@ -47,7 +53,12 @@ public class BrController {
                        @RequestParam(required = false) Integer bcId,
                        @RequestParam(defaultValue = "0") int page,
                        @RequestParam(defaultValue = "10") int size,
-                       Model model) {
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutVoirBr(user)) {
+            ra.addFlashAttribute("error", "La consultation des bons de réception est réservée aux services achat, finance, magasinage et à la direction.");
+            return "redirect:/";
+        }
         Page<BonDeReception> resultats = brService.rechercher(q, bcId, page, size);
         model.addAttribute("resultats", resultats);
         model.addAttribute("bcs", bcRepo.findAll());
@@ -83,7 +94,13 @@ public class BrController {
     }
 
     @GetMapping("/br/form")
-    public String form(@RequestParam(required = false) Integer blId, Model model) {
+    public String form(@RequestParam(required = false) Integer blId,
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirBr(user)) {
+            ra.addFlashAttribute("error", "Seuls le magasinier, le service achat ou la direction peuvent saisir une réception.");
+            return "redirect:/br";
+        }
         Forms.BrForm form = new Forms.BrForm();
         form.setDate(LocalDate.now());
         if (blId != null) {
@@ -111,6 +128,10 @@ public class BrController {
     public String create(@ModelAttribute("form") Forms.BrForm form,
                          @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                          Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirBr(user)) {
+            ra.addFlashAttribute("error", "Seuls le magasinier, le service achat ou la direction peuvent saisir une réception.");
+            return "redirect:/br";
+        }
         try {
             Integer id = brService.createBR(form, user);
             ra.addFlashAttribute("success", "Bon de réception BR-" + String.format("%06d", id)
@@ -124,8 +145,19 @@ public class BrController {
     }
 
     @GetMapping("/br/{id}")
-    public String fiche(@PathVariable Integer id, Model model) {
+    public String fiche(@PathVariable Integer id,
+                        @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                        Model model, RedirectAttributes ra) {
         BonDeReception br = brService.get(id);
+        boolean roleGlobal = acces.peutVoirBr(user);
+        if (!roleGlobal) {
+            BonDeCommande bcLie = bcService.get(br.getIdBC());
+            if (!acces.peutVoirDa(user, daService.get(bcLie.getIdDemandeAchat()))) {
+                ra.addFlashAttribute("error", "Vous n'êtes pas autorisé à consulter ce bon de réception.");
+                return "redirect:/";
+            }
+        }
+        model.addAttribute("lectureSeule", !roleGlobal);
         List<BonDeReceptionDetail> details = brService.details(id);
         Map<Integer, List<BonDeRetour>> retoursParDetail = new LinkedHashMap<>();
         Map<Integer, Integer> retourneParDetail = new LinkedHashMap<>();
@@ -155,6 +187,10 @@ public class BrController {
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                          @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                          RedirectAttributes ra) {
+        if (!acces.peutSaisirBr(user)) {
+            ra.addFlashAttribute("error", "Seuls le magasinier, le service achat ou la direction peuvent enregistrer un bon de retour.");
+            return "redirect:/br";
+        }
         BonDeReceptionDetail detail = null;
         try {
             detail = brService.getDetail(idDetail);

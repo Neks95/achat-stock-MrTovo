@@ -25,6 +25,8 @@ Système d'information de gestion des achats et du stock (Spring Boot + Thymelea
 | 13 | `base-2026-12-16-audit.sql` | auditLog (journal d'audit) + données |
 | 14 | `base-2026-12-17-evolution-achat.sql` | categorieArticle, historiquePrixArticle, produitCandidat, validationAchat, extension article et demandeAchatDetail, nouveaux statuts DA + données |
 | 15 | `base-2026-12-17-notifications.sql` | notification + données de démonstration |
+| 16 | `base-2026-12-17-finance.sql` | budgetDepartement (budgets prévisionnels annuels par département) + données 2026 |
+| 17 | `base-2026-12-17-logins-departements.sql` | 1 employé et 1 chef de département par département (postes, employés, comptes utilisateurs) |
 
 ### Initialisation complète (recrée la base)
 
@@ -43,7 +45,7 @@ bash sql/init_db.sh
 
 Société fictive : **SOA Technologies SARL** (Antananarivo).
 
-- 5 départements, 10 services, 15 postes, 15 employés, 11 comptes utilisateurs
+- 5 départements, 10 services, 20 postes, 25 employés, 21 comptes utilisateurs
 - 21 articles, stock disponible + quarantaine, 31 mouvements de stock
 - 8 demandes d'achat couvrant les statuts du flux de base : `creee` (DA5), `validee` (DA4), `soumise` (DA3), `approuvee` (DA2), `rejetee` (DA6), `fini` (DA1, DA7, DA8). Les statuts `en_validation_achat`, `a_completer` et `validee_achat` sont disponibles pour les nouvelles DA avec prix à confirmer ou produit hors catalogue.
 - 13 proformas (3 à 4 offres par DA concernée), 15 historiques de priorité (dont une médiation direction sur DA3)
@@ -51,24 +53,35 @@ Société fictive : **SOA Technologies SARL** (Antananarivo).
 - 3 bons de livraison, 3 bons de réception, 1 bon de retour (SSD endommagé)
 - 3 factures : payée (FAC000667), partiellement payée (FAC000668), impayée (FAC000669)
 - 3 paiements (virement, chèque, mobile money)
+- 5 budgets prévisionnels 2026 (un par département)
 
 ### Comptes de test
 
-Mot de passe unique : **`Pass@1234`** (haché BCrypt dans `utilisateur.mdp`).
+Mot de passe unique pour tous les comptes : **`Pass@1234`** (haché BCrypt dans `utilisateur.mdp`).
 
-| Email | Rôle | Employé |
-|---|---|---|
-| `hery.andrianarivo@soatech.mg` | direction | Hery Andrianarivo (DG) |
-| `toky.randriamampionona@soatech.mg` | achat | Toky Randriamampionona |
-| `jean.rabehasy@soatech.mg` | magasinier | Jean Rabehasy |
-| `lala.ravelomanana@soatech.mg` | finance | Lala Ravelomanana |
-| `solofo.rakotoarisoa@soatech.mg` | chef_departement | Solofo Rakotoarisoa (Informatique) |
-| `voahangy.ratsimbazafy@soatech.mg` | chef_departement | Voahangy Ratsimbazafy (RH) |
-| `manda.rakotondrabe@soatech.mg` | chef_service | Manda Rakotondrabe |
-| `tiana.andriatsiferana@soatech.mg` | representant_departement | Tiana Andriatsiferana (Informatique) |
-| `lanto.rasoamanana@soatech.mg` | representant_departement | Lanto Rasoamanana (RH) |
-| `fara.rasoanaivo@soatech.mg` | employee | Fara Rasoanaivo |
-| `haja.rasolofoniaina@soatech.mg` | finance | Haja Rasolofoniaina (Trésorier) |
+| Département | Rôle | Email | Employé |
+|---|---|---|---|
+| Direction Générale | direction | `hery.andrianarivo@soatech.mg` | Hery Andrianarivo (DG) |
+| Direction Générale | employee | `mialy.rasoarimalala@soatech.mg` | Mialy Rasoarimalala |
+| Direction Générale | chef_departement | `andry.ranaivoson@soatech.mg` | Andry Ranaivoson |
+| Achats & Approvisionnement | achat | `toky.randriamampionona@soatech.mg` | Toky Randriamampionona |
+| Achats & Approvisionnement | magasinier | `jean.rabehasy@soatech.mg` | Jean Rabehasy |
+| Achats & Approvisionnement | employee | `fara.rasoanaivo@soatech.mg` | Fara Rasoanaivo |
+| Achats & Approvisionnement | employee | `nomena.razafindrakoto@soatech.mg` | Nomena Razafindrakoto |
+| Achats & Approvisionnement | chef_departement | `faniry.rabemananjara@soatech.mg` | Faniry Rabemananjara |
+| Finance & Comptabilité | finance | `lala.ravelomanana@soatech.mg` | Lala Ravelomanana |
+| Finance & Comptabilité | finance | `haja.rasolofoniaina@soatech.mg` | Haja Rasolofoniaina (Trésorier) |
+| Finance & Comptabilité | employee | `miranto.rakotomalala@soatech.mg` | Miranto Rakotomalala |
+| Finance & Comptabilité | chef_departement | `hanta.rasoanaivo@soatech.mg` | Hanta Rasoanaivo |
+| Informatique | chef_departement | `solofo.rakotoarisoa@soatech.mg` | Solofo Rakotoarisoa |
+| Informatique | chef_departement | `lova.rabenandrasana@soatech.mg` | Lova Rabenandrasana |
+| Informatique | representant_departement | `tiana.andriatsiferana@soatech.mg` | Tiana Andriatsiferana |
+| Informatique | chef_service | `manda.rakotondrabe@soatech.mg` | Manda Rakotondrabe |
+| Informatique | employee | `tsiory.randrianarisoa@soatech.mg` | Tsiory Randrianarisoa |
+| Ressources Humaines | chef_departement | `voahangy.ratsimbazafy@soatech.mg` | Voahangy Ratsimbazafy |
+| Ressources Humaines | chef_departement | `mamy.andriamanana@soatech.mg` | Mamy Andriamanana |
+| Ressources Humaines | representant_departement | `lanto.rasoamanana@soatech.mg` | Lanto Rasoamanana |
+| Ressources Humaines | employee | `sitraka.ravelonarivo@soatech.mg` | Sitraka Ravelonarivo |
 
 ## 3. Conventions de gestion retenues
 
@@ -84,8 +97,8 @@ Mot de passe unique : **`Pass@1234`** (haché BCrypt dans `utilisateur.mdp`).
 ## 4. Application développée (Spring Boot + Thymeleaf)
 
 - **Authentification** : `LoginController` + BCrypt (`spring-security-crypto`), session HTTP, interception des routes (redirection vers `/login`) et contrôle des rôles côté serveur.
-- **Workflow d'approbation configurable** : seuils N1/N2/N3 dans `seuilApprobation`, cumul piloté par `parametre.approbation_cumulative`, étapes tracées dans `approvalStep` ; contrôle serveur « créateur ≠ approbateur ». Exemple : une DA de 30 000 000 Ar exige N1, N2 et N3 ; 3 200 000 Ar exige N1 et N2 ; 750 000 Ar exige N1.
-- **Demande d'achat** : saisie avec centre de coût et lignes d'articles, liste avec recherche/filtre/pagination, fiche complète, validation hiérarchique, vérification du stock disponible par le magasinier (sortie de stock + quantité livrée, reliquat vers proformas, statut `fini` si tout est livré).
+- **Workflow d'approbation configurable** : seuils N1/N2/N3 dans `seuilApprobation`, cumul piloté par `parametre.approbation_cumulative`, étapes tracées dans `approvalStep` ; contrôle serveur « créateur ≠ approbateur », avec **auto-approbation automatique des DA créées par la Direction Générale** (validations hiérarchique et finale, tracées dans l'audit). Exemple : une DA de 30 000 000 Ar exige N1, N2 et N3 ; 3 200 000 Ar exige N1 et N2 ; 750 000 Ar exige N1.
+- **Demande d'achat** : saisie avec centre de coût (liste déroulante issue du référentiel `centreCout`) et lignes d'articles ou nouveaux produits, liste avec recherche/filtre/pagination, fiche complète, validation hiérarchique, vérification du stock disponible par le magasinier (sortie de stock + quantité livrée, reliquat vers proformas, statut `fini` si tout est livré).
 - **Priorités** : livraison, prix/paiement (finance) et médiation Direction ; chaque changement est historisé dans `historiquePriorite`.
 - **Proformas** : saisie préremplie depuis les reliquats de la DA, liste avec recherche/filtre/pagination, fiche, suggestion de la meilleure offre selon le score pondéré (au moins 3 proformas obligatoires), proposition avec KPI d'écarts par rapport aux priorités, offre recommandée présélectionnée et motif obligatoire si une autre offre est choisie.
 - **Réception et contrôle qualité** : distinction reçu / accepté / refusé ; seule la quantité acceptée entre en stock `disponible`, la quantité refusée entre en `quarantaine` ; bon de retour avec sortie de stock tracée et avoir fournisseur généré si la réception a déjà été facturée ; clôture du BC lorsque les quantités acceptées couvrent la commande.
@@ -93,8 +106,10 @@ Mot de passe unique : **`Pass@1234`** (haché BCrypt dans `utilisateur.mdp`).
 - **Facture et paiement** : calcul HT / TVA (taux historisé) / TTC, paiements partiels et affectation par facture, statuts `payee`, `partiellement_payee`, `impayee`, `bloquee`.
 - **Stock** : page état du stock et journal complet des mouvements avec recherche (article, motif, type, date), filtres (type de stock, type de mouvement, période) et exports filtrés.
 - **Notifications internes** : cloche dans la barre supérieure avec compteur de non-lues ; page `/notifications` (toutes / non lues, ouvrir, marquer comme lu, tout marquer comme lu) ; notifications générées automatiquement sur les événements clés (validation achat requise, DA à valider, validée/rejetée, stock à vérifier, reliquat à consulter, approbation attendue, BC/BL/BR, quarantaine, bon de retour/avoir, facture bloquée/à payer, paiement).
-- **Exports** : export PDF / CSV / Excel (.xlsx et .xls) des listes filtrées (DA, proformas, BC, BL, BR, factures, paiements, stock, mouvements, journal d'audit) via `/export/list/{type}?format=...&filtres` et des documents métier (DA, proforma, BC, BL, BR, facture, paiement) via `/export/document/{type}/{id}?format=...`. Les PDF incluent l'identité SOA Technologies, les métadonnées du document, les tableaux, totaux et la pagination. Les exports d'audit sont réservés aux rôles autorisés.
+- **Exports** : export PDF / CSV / Excel (.xlsx et .xls) des listes filtrées (DA, proformas, BC, BL, BR, factures, paiements, stock, mouvements, journal d'audit) via `/export/list/{type}?format=...&filtres` et des documents métier (DA, proforma, BC, BL, BR, facture, paiement) via `/export/document/{type}/{id}?format=...`. Les PDF incluent l'identité SOA Technologies, les métadonnées du document, les tableaux, totaux et la pagination. Les exports et consultations sont filtrés par rôle et périmètre (`AccesService`) : un employé ne consulte que ses propres DA, un chef de département / chef de service / représentant que celles de son département, et les documents aval (proformas, BC, BL, BR, factures, paiements, stock) ne sont ouverts qu'aux rôles concernés ; les exports hors rôle renvoient HTTP 403.
 - **Journal d'audit / historique global** (`/audit`) : traçabilité « qui ? quand ? quoi ? état avant/après ? » avec filtres (action, entité, utilisateur, période) et exports filtrés. Consultable par `direction`, `chef_departement`, `achat` et `finance`.
+- **Suivi des demandes** (`/suivi`) : page de suivi en lecture seule de l'avancement des demandes d'achat accessibles à l'utilisateur (étape, progression, BC, BL, BR, factures liés) ; la fiche DA intègre le même suivi détaillé. Un émetteur peut consulter en lecture seule les fiches BC/BL/BR/facture rattachées à sa demande (ou à son département), sans export ni action métier.
+- **Tableau de bord financier DG & Finance** (`/finance`) : réservé aux rôles `direction` et `finance` ; KPI (engagements BC, achats facturés, dépenses nettes, paiements effectués, paiements en attente), analyse par période (jour, mois, trimestre, semestre, année ou personnalisée) et granularité, filtres département / fournisseur / type d'opération, graphique interactif Chart.js allégé (barres budget prévisionnel vs dépenses réelles par département), suivi des dépenses par département avec budget prévisionnel (`budgetDepartement`) et alertes de dépassement, suivi fournisseurs (engagé, facturé, avoirs, payé, restant à payer) et historique détaillé des transactions.
 - **UI/UX** : design moderne responsive, navigation avec état actif et menu mobile, tableau de bord enrichi (pipeline DA, KPI, alertes, dernières activités), fiches documents, badges de statut, alertes fermables, états de chargement, menus d'export.
 - **Proposition automatique de prix & produits hors catalogue** :
   - moteur `PrixEstimationService` : prix catalogue → dernier prix connu (BC/facture/proforma) → moyenne de catégorie → « prix à valider » ;
@@ -114,7 +129,7 @@ Mot de passe unique : **`Pass@1234`** (haché BCrypt dans `utilisateur.mdp`).
 mvn test
 ```
 
-Tests fonctionnels : seuils d'approbation, stock négatif interdit, audit et contrôle créateur ≠ approbateur, exports PDF/CSV/XLSX/XLS des listes et documents.
+Tests fonctionnels : seuils d'approbation, stock négatif interdit, audit et contrôle créateur ≠ approbateur, exports PDF/CSV/XLSX/XLS des listes et documents, restrictions d'accès par rôle et périmètre (`AccessControlTests` : 7 tests, suite complète de 31 tests, 0 échec, incluant le suivi lecture seule des émetteurs et la sécurité des redirections de notifications).
 
 ### Lancer l'application
 

@@ -12,7 +12,7 @@
             <div class="card">
                 <div class="card-header">
                     <h2>Liste des demandes d'achat</h2>
-                    <details class="export-menu">
+                    <details class="export-menu" th:if="${peutExporterDa}">
                         <summary class="btn btn-outline btn-sm">Exporter</summary>
                         <div class="export-menu-panel">
                 <a th:href="@{/export/list/da(format='pdf', q=${q}, statutId=${statutId}, departementId=${departementId})}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
@@ -35,7 +35,7 @@
                             <option th:each="s : ${statuts}" th:value="${s.id}" th:text="${s.val}" th:selected="${statutId != null and statutId == s.id}"></option>
                         </select>
                     </div>
-                    <div class="field">
+                    <div class="field" th:if="${filtreDepartementAutorise}">
                         <label>Département</label>
                         <select name="departementId">
                             <option value="">Tous</option>
@@ -62,7 +62,7 @@
                             <td th:text="${lookup.formatDate(d.dateSouhaitee)}"></td>
                             <td th:text="${lookup.nomEmploye(d.idEmploye)}"></td>
                             <td th:text="${lookup.nomDepartement(d.idDepartement)}"></td>
-                            <td th:text="${d.centreCout != null ? d.centreCout : '-'}"></td>
+                            <td th:text="${lookup.libelleCentreCout(d.idCentreCout)}"></td>
                             <td th:text="${lookup.fmtMontantEntier(d.montant)}"></td>
                             <td><span class="badge" th:classappend="'badge-' + ${lookup.statutActuelDaVal(d.id)}" th:text="${lookup.statutActuelDaVal(d.id)}"></span></td>
                             <td><a class="btn btn-outline btn-sm" th:href="@{/da/{id}(id=${d.id})}">Fiche</a></td>

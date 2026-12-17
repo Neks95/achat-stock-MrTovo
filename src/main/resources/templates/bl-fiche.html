@@ -12,7 +12,7 @@
             <div class="card">
                 <div class="card-header">
                     <h2 th:text="${lookup.num('BL-', bl.id)}"></h2>
-                    <details class="export-menu">
+                    <details class="export-menu" th:if="${!lectureSeule}">
                         <summary class="btn btn-outline btn-sm">Exporter</summary>
                         <div class="export-menu-panel">
                 <a th:href="@{/export/document/bl/{id}(id=${bl.id}, format='pdf')}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
@@ -22,7 +22,7 @@
                         </div>
                     </details>
                     <div class="flex">
-                        <a class="btn btn-outline btn-sm" th:href="@{/bl}">Liste des BL</a>
+                        <a class="btn btn-outline btn-sm" th:if="${!lectureSeule}" th:href="@{/bl}">Liste des BL</a>
                         <a class="btn btn-outline btn-sm" th:href="@{/bc/{id}(id=${bc.id})}">Fiche BC</a>
                         <a class="btn btn-sm" th:if="${roleVal == 'magasinier' or roleVal == 'achat' or roleVal == 'direction'}"
                            th:href="@{/br/form(blId=${bl.id})}">Saisir la réception</a>

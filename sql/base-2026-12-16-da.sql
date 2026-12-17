@@ -70,18 +70,31 @@ CREATE TABLE demandeAchatStatut (
   desce VARCHAR(255) NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE centreCout (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(50) NOT NULL UNIQUE,
+  libelle VARCHAR(150) NOT NULL,
+  description VARCHAR(500) NULL,
+  idDepartement INT NULL,
+  actif BOOLEAN NOT NULL DEFAULT TRUE,
+  CONSTRAINT fk_centrecout_departement FOREIGN KEY (idDepartement) REFERENCES departement(id)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE demandeAchat (
   id INT AUTO_INCREMENT PRIMARY KEY,
   idEmploye INT NOT NULL,
   idDepartement INT NOT NULL,
   dateSouhaitee DATE NOT NULL,
   montant DECIMAL(15,2) NOT NULL DEFAULT 0 CHECK (montant >= 0),
-  centreCout VARCHAR(100) NULL,
+  idCentreCout INT NOT NULL,
   justification VARCHAR(1000) NULL,
   dateCreation DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_da_employe FOREIGN KEY (idEmploye) REFERENCES employee(id)
     ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_da_departement FOREIGN KEY (idDepartement) REFERENCES departement(id)
+    ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_da_centrecout FOREIGN KEY (idCentreCout) REFERENCES centreCout(id)
     ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -239,16 +252,29 @@ INSERT INTO typePriorite (id, val, desce) VALUES
 (2, 'paiement', 'Délai de paiement minimum souhaité (jours)'),
 (3, 'livraison', 'Délai de livraison maximum accepté (jours)');
 
+-- Centres de coût (référentiel)
+INSERT INTO centreCout (id, code, libelle, description, idDepartement, actif) VALUES
+(1,  'INFO-CAPEX-2026',        'Investissements informatiques 2026', 'Renouvellement du parc informatique et équipements', 4, TRUE),
+(2,  'RH-FORMATION-2026',      'Formation du personnel 2026', 'Sessions de formation interne et équipements associés', 5, TRUE),
+(3,  'INFO-RESEAU-2026',       'Réseau et infrastructure informatique 2026', 'Switch, câblage et équipements réseau', 4, TRUE),
+(4,  'INFO-FORMATION-2026',    'Outils de formation informatique 2026', 'Équipement des salles de formation', 4, TRUE),
+(5,  'RH-ACCUEIL-2026',        'Accueil des stagiaires 2026', 'Fournitures d''accueil des nouveaux stagiaires', 5, TRUE),
+(6,  'INFO-EXPLOITATION-2026', 'Fonctionnement informatique 2026', 'Imprimantes et consommables d''exploitation', 4, TRUE),
+(7,  'RH-FONCTIONNEMENT-2026', 'Fonctionnement courant RH 2026', 'Fournitures de bureau du service RH', 5, TRUE),
+(8,  'DG-FONCTIONNEMENT-2026', 'Fonctionnement Direction Générale 2026', 'Dépenses courantes de la Direction Générale', 1, TRUE),
+(9,  'FIN-EXPLOITATION-2026',  'Fonctionnement Finance 2026', 'Dépenses courantes du service Finance', 3, TRUE),
+(10, 'ACHATS-LOGISTIQUE-2026', 'Fonctionnement Achats & Logistique 2026', 'Dépenses courantes Achats et Magasin', 2, TRUE);
+
 -- Demandes d'achat (8 scénarios couvrant tous les statuts)
-INSERT INTO demandeAchat (id, idEmploye, idDepartement, dateSouhaitee, montant, centreCout, justification, dateCreation) VALUES
-(1, 10, 4, '2026-12-10', 30000000.00, 'INFO-CAPEX-2026', 'Renouvellement du parc informatique : postes de travail pour les nouveaux développeurs, écrans supplémentaires et disques SSD de migration.', '2026-11-10 09:00:00'),
-(2, 13, 5, '2026-12-15',  3200000.00, 'RH-FORMATION-2026', 'Équipement et fournitures pour l''organisation des sessions de formation interne.', '2026-11-20 10:00:00'),
-(3, 10, 4, '2026-12-20',  1400000.00, 'INFO-RESEAU-2026', 'Mise à niveau du réseau du service informatique : switch administrable et câbles RJ45.', '2026-11-26 08:45:00'),
-(4, 10, 4, '2026-12-22',  2000000.00, 'INFO-FORMATION-2026', 'Équipement de salle de formation : paperboards mobiles et vidéoprojecteur.', '2026-12-02 09:30:00'),
-(5, 13, 5, '2026-12-28',   750000.00, 'RH-ACCUEIL-2026', 'Fournitures diverses pour l''accueil des nouveaux stagiaires.', '2026-12-10 11:20:00'),
-(6, 10, 4, '2026-12-18',  4500000.00, 'INFO-EXPLOITATION-2026', 'Achat de 5 imprimantes laser couleur pour le service informatique.', '2026-12-04 10:00:00'),
-(7, 13, 5, '2026-12-08',   500000.00, 'RH-FONCTIONNEMENT-2026', 'Fournitures de bureau pour le service RH (stock disponible).', '2026-12-05 09:00:00'),
-(8, 13, 5, '2026-12-02',  3600000.00, 'RH-FORMATION-2026', 'Mobilier et équipement pour la nouvelle salle de formation du personnel.', '2026-11-18 09:00:00');
+INSERT INTO demandeAchat (id, idEmploye, idDepartement, dateSouhaitee, montant, idCentreCout, justification, dateCreation) VALUES
+(1, 10, 4, '2026-12-10', 30000000.00, 1, 'Renouvellement du parc informatique : postes de travail pour les nouveaux développeurs, écrans supplémentaires et disques SSD de migration.', '2026-11-10 09:00:00'),
+(2, 13, 5, '2026-12-15',  3200000.00, 2, 'Équipement et fournitures pour l''organisation des sessions de formation interne.', '2026-11-20 10:00:00'),
+(3, 10, 4, '2026-12-20',  1400000.00, 3, 'Mise à niveau du réseau du service informatique : switch administrable et câbles RJ45.', '2026-11-26 08:45:00'),
+(4, 10, 4, '2026-12-22',  2000000.00, 4, 'Équipement de salle de formation : paperboards mobiles et vidéoprojecteur.', '2026-12-02 09:30:00'),
+(5, 13, 5, '2026-12-28',   750000.00, 5, 'Fournitures diverses pour l''accueil des nouveaux stagiaires.', '2026-12-10 11:20:00'),
+(6, 10, 4, '2026-12-18',  4500000.00, 6, 'Achat de 5 imprimantes laser couleur pour le service informatique.', '2026-12-04 10:00:00'),
+(7, 13, 5, '2026-12-08',   500000.00, 7, 'Fournitures de bureau pour le service RH (stock disponible).', '2026-12-05 09:00:00'),
+(8, 13, 5, '2026-12-02',  3600000.00, 2, 'Mobilier et équipement pour la nouvelle salle de formation du personnel.', '2026-11-18 09:00:00');
 
 INSERT INTO demandeAchatDetail (id, idDemandeAchat, idArticle, quantite, quantiteLivree) VALUES
 (1,  1, 10, 10,  6),

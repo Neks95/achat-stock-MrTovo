@@ -52,6 +52,7 @@ public class LookupService {
     private final BonDeCommandeRepository bcRepo;
     private final BonDeCommandeDetailRepository bcDetailRepo;
     private final UtilisateurRepository utilisateurRepo;
+    private final CentreCoutRepository centreCoutRepo;
 
     public LookupService(EmployeeRepository employeeRepo, DepartementRepository departementRepo,
                          ServiceOrganisationRepository serviceRepo, PosteRepository posteRepo,
@@ -74,7 +75,8 @@ public class LookupService {
                          BonDeReceptionRepository brRepo,
                          BonDeCommandeRepository bcRepo,
                          BonDeCommandeDetailRepository bcDetailRepo,
-                         UtilisateurRepository utilisateurRepo) {
+                         UtilisateurRepository utilisateurRepo,
+                         CentreCoutRepository centreCoutRepo) {
         this.employeeRepo = employeeRepo;
         this.departementRepo = departementRepo;
         this.serviceRepo = serviceRepo;
@@ -103,6 +105,15 @@ public class LookupService {
         this.bcRepo = bcRepo;
         this.bcDetailRepo = bcDetailRepo;
         this.utilisateurRepo = utilisateurRepo;
+        this.centreCoutRepo = centreCoutRepo;
+    }
+
+    public String codeCentreCout(Integer id) {
+        return centreCoutRepo.findById(id).map(CentreCout::getCode).orElse("-");
+    }
+
+    public String libelleCentreCout(Integer id) {
+        return centreCoutRepo.findById(id).map(c -> c.getCode() + " — " + c.getLibelle()).orElse("-");
     }
 
     public String emailUtilisateur(Integer idUtilisateur) {
@@ -111,6 +122,17 @@ public class LookupService {
 
     public String roleUtilisateur(Integer idUtilisateur) {
         return utilisateurRepo.findById(idUtilisateur).map(u -> roleVal(u.getIdRole())).orElse("-");
+    }
+
+    /**
+     * Indique si l'employé créateur d'un document dispose du rôle Direction Générale.
+     * Utilisé pour la règle d'auto-approbation des demandes d'achat créées par la Direction.
+     */
+    public boolean estUtilisateurDirection(Integer idEmployee) {
+        if (idEmployee == null) return false;
+        return utilisateurRepo.findByIdEmployee(idEmployee)
+                .map(u -> "direction".equals(roleVal(u.getIdRole())))
+                .orElse(false);
     }
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");

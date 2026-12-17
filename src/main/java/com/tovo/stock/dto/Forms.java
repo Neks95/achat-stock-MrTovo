@@ -54,7 +54,7 @@ public class Forms {
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
         private LocalDate dateSouhaitee;
         private BigDecimal montant;
-        private String centreCout;
+        private Integer idCentreCout;
         private String justification;
         private List<LigneDa> lignes = new ArrayList<>();
     }

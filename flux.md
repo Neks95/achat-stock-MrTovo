@@ -11,11 +11,11 @@ Ce document décrit **qui fait quoi**, les statuts et le déroulement réel des 
 | **Chef de service** (`chef_service`) | Peut créer une DA pour son département et consulter les documents ; la validation hiérarchique est assurée par le chef de département ou la direction (étapes tracées dans `approvalStep`) |
 | **Magasinier** (`magasinier`) | Vérifie le stock disponible d'une DA `validee` (sortie de stock + quantité livrée) ; saisit les bons de livraison ; saisit les réceptions avec contrôle qualité (accepté / refusé) ; enregistre les bons de retour |
 | **Service achat** (`achat`) | Valide les produits candidats et les prix estimés (création/fusion au catalogue, complément, rejet) ; gère le catalogue et les prix de référence ; saisit les proformas fournisseurs ; compare les offres et envoie le choix de l'offre ; crée les bons de commande ; peut saisir BL, BR, factures ; consulte le journal d'audit |
-| **Finance** (`finance`) | Saisit les priorités **prix et paiement** ; contrôle/valide les factures (rapprochement à trois pièces), autorise les exceptions motivées ; enregistre les paiements ; consulte le journal d'audit |
-| **Direction Générale** (`direction`) | Médie les priorités ; approuve ou rejette la DA `soumise` (décision finale) ; peut effectuer les actions des autres rôles ; consulte le journal d'audit |
-| **Employé** (`employee`) | Consultation et création de DA pour son département |
+| **Finance** (`finance`) | Saisit les priorités **prix et paiement** ; contrôle/valide les factures (rapprochement à trois pièces), autorise les exceptions motivées ; enregistre les paiements ; consulte le journal d'audit et le **tableau de bord financier** (`/finance`) |
+| **Direction Générale** (`direction`) | Médie les priorités ; approuve ou rejette la DA `soumise` (décision finale) ; peut effectuer les actions des autres rôles ; consulte le journal d'audit et le **tableau de bord financier** (`/finance`) |
+| **Employé** (`employee`) | Crée des DA pour son département et ne consulte que **ses propres DA** ; aucun accès aux proformas, BC, BL, BR, factures, paiements, stock, `/finance` ni `/audit` |
 
-> **Contrôle serveur** : le créateur d'une DA ne peut jamais être son approbateur (`ApprobationService`). Les actions sensibles vérifient le rôle de l'utilisateur connecté.
+> **Contrôle serveur** : le créateur d'une DA ne peut jamais être son approbateur (`ApprobationService`), sauf règle explicite d'**auto-approbation** pour une DA créée par la Direction Générale (validations hiérarchique et finale automatiques, tracées). Les actions sensibles et **toutes les consultations** (listes, fiches, formulaires, exports) vérifient le rôle et le périmètre de l'utilisateur connecté via `AccesService` : un employé ne voit que ses DA, un chef de département / chef de service / représentant ne voit que les DA de son département, et les documents aval (proformas, BC, BL, BR, factures, paiements, stock) ne sont accessibles qu'aux rôles concernés (voir §10).
 
 ## 2. Statuts des documents
 
@@ -156,6 +156,8 @@ flowchart TD
 3. Le service achat saisit et valide le prix (la ligne passe `VALIDE_ACHAT` ; si l'article n'avait pas de prix de référence, il est mis à jour dans le catalogue et historisé).
 4. Quand toutes les lignes sont prêtes, la DA passe automatiquement `validee_achat`, puis suit la validation hiérarchique normale.
 
+> **Auto-approbation Direction Générale** : si le créateur de la DA a le rôle `direction`, la validation hiérarchique et l'approbation finale sont automatiques. La DA créée par la Direction passe directement `validee` (ou `validee_achat` → `validee` après validation achat), et le choix d'offre la fait passer directement `approuvee` (notification `DA_APPROUVEE` au service achat et au créateur). Traces : historique de statut, audit `AUTO_APPROBATION_DA`, notification `STOCK_A_VERIFIER` au magasinier.
+
 ### Scénario : nouveau produit
 1. Demandeur saisit un produit libre (désignation, description, caractéristiques, référence/lien, catégorie, unité, quantité, prix indicatif facultatif) ; un doublon exact de désignation normalisée est refusé.
 2. Un `produitCandidat` est créé (`EN_ATTENTE`) et la DA passe `en_validation_achat`.
@@ -186,3 +188,31 @@ flowchart TD
 | BC soldé / DA clôturée | Demandeur | `/da/{id}` |
 | Bon de retour / avoir fournisseur | Achat + finance | `/br/{id}` |
 | Facture bloquée ou à payer, paiement | Finance (+ achat selon cas) | `/facture/{id}` |
+
+
+## 9. Tableau de bord financier DG & Finance
+
+- Menu **Suivi financier** (`/finance`) visible uniquement pour les rôles `direction` et `finance` ; toute autre tentative de rôle est refusée avec redirection et message.
+- Indicateurs : engagements (BC), achats facturés, dépenses nettes (achats − avoirs), paiements effectués, paiements en attente.
+- Analyse par période (jour / mois / trimestre / semestre / année, ou personnalisée / toutes périodes) avec granularité configurable et filtres département, fournisseur et type d'opération.
+- Graphique interactif unique et simple (barres budget prévisionnel vs dépenses réelles par département) + tableaux département (budget, écart, % de consommation, alerte), fournisseur (engagé, facturé, payé, restant à payer) et historique détaillé des transactions repliable.
+- Budgets prévisionnels stockés dans `budgetDepartement` (seed 2026 pour les 5 départements).
+
+
+## 10. Restrictions d'accès réalistes (consultation et exports)
+
+| Rôle | DA | Proformas | BC / BL / BR | Factures | Paiements | Stock | `/finance` | `/audit` |
+|---|---|---|---|---|---|---|---|---|
+| `employee` | ses propres DA | — | — | — | — | — | — | — |
+| `representant_departement`, `chef_service` | son département | — | — | — | — | — | — | — |
+| `chef_departement` | son département (+ validation hiérarchique) | — | — | — | — | — | — | oui |
+| `magasinier` | toutes (vérification stock) | — | lecture + saisie BL/BR/retours | — | — | oui | — | — |
+| `achat` | toutes | lecture/saisie/choix | lecture + saisie | lecture + saisie | — | oui | — | oui |
+| `finance` | toutes | — | lecture | lecture + saisie + exceptions | lecture + saisie | oui | oui | oui |
+| `direction` | toutes | toutes | toutes | toutes | toutes | oui | oui | oui |
+
+- Toute tentative d'accès hors périmètre est refusée côté serveur (redirection avec message d'erreur) ; les exports hors rôle ou hors périmètre renvoient HTTP 403.
+- Le menu latéral n'affiche que les rubriques autorisées (`canProforma`, `canBc`, `canBl`, `canBr`, `canFacture`, `canPaiement`, `canStock`, `canAudit`) et les boutons d'action des fiches sont filtrés par rôle.
+- Le tableau de bord est filtré : un employé ne voit que ses DA (aucun compteur BC/facture/stock) ; un chef ne voit que son département ; un magasinier ou un acheteur voit les DA/BC/BL/BR/stock selon son rôle ; la finance et la direction voient l'ensemble.
+- Une DA affichée à un rôle sans droit proforma masque le bloc « Proformas fournisseurs » ; une facture consultée par le service achat masque le bloc paiements.
+- **Suivi en lecture seule** : la page `/suivi` (« Suivi des demandes » dans le menu) et la fiche DA montrent l'évolution de chaque demande (étape, progression, BC, BL, BR, factures liés). L'émetteur (créateur ou périmètre départemental) peut ouvrir les fiches BC/BL/BR/facture liées en lecture seule (sans export ni actions), avec les paiements masqués sur la facture ; les listes globales restent interdites.

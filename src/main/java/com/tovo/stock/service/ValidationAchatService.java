@@ -123,6 +123,18 @@ public class ValidationAchatService {
     private void notifierValideeAchat(Integer idDa) {
         DemandeAchat da = getDa(idDa);
         String ref = "DA-" + String.format("%06d", idDa);
+        if (lookup.estUtilisateurDirection(da.getIdEmploye())) {
+            // DA créée par la Direction Générale : auto-approbation, passage direct à la vérification du stock.
+            notificationService.notifierEmploye(da.getIdEmploye(), "VALIDATION_ACHAT",
+                    "Produits et prix validés pour " + ref,
+                    "Le service achat a validé les produits et les prix : la demande est auto-approuvée (Direction Générale) et attend la vérification du stock.",
+                    "/da/" + idDa, ref);
+            notificationService.notifierRoles(java.util.List.of("magasinier"), "STOCK_A_VERIFIER",
+                    "Demande " + ref + " à vérifier en stock",
+                    "Produits et prix validés et demande auto-approuvée : vérifiez le stock disponible.",
+                    "/da/" + idDa, ref);
+            return;
+        }
         notificationService.notifierEmploye(da.getIdEmploye(), "VALIDATION_ACHAT",
                 "Produits et prix validés pour " + ref,
                 "Le service achat a validé les produits et les prix : la demande passe en validation hiérarchique.",
@@ -140,6 +152,13 @@ public class ValidationAchatService {
             auditService.log(user, "VALIDATION_ACHAT_TERMINEE", "DemandeAchat", idDa, ref,
                     "Validation achat terminée pour " + ref, "en_validation_achat", "validee_achat",
                     "Toutes les lignes disposent d'un article et d'un prix validés");
+            DemandeAchat da = getDa(idDa);
+            if (lookup.estUtilisateurDirection(da.getIdEmploye())) {
+                addHistorique(idDa, "validee", "Auto-approbation : DA créée par la Direction Générale");
+                auditService.log(user, "AUTO_APPROBATION_DA", "DemandeAchat", idDa, ref,
+                        "Auto-approbation de " + ref + " (validation hiérarchique)", "validee_achat", "validee",
+                        "Demande créée par la Direction Générale : validation hiérarchique automatique");
+            }
             return true;
         }
         return false;

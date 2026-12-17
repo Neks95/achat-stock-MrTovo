@@ -91,7 +91,7 @@ class FunctionalTests {
         Forms.DaForm form = new Forms.DaForm();
         form.setDateSouhaitee(LocalDate.now().plusDays(10));
         form.setMontant(new BigDecimal("1500000"));
-        form.setCentreCout("TEST-AUDIT");
+        form.setIdCentreCout(1);
         form.setJustification("Test fonctionnel audit");
         Forms.LigneDa l = new Forms.LigneDa();
         l.setIdArticle(10);
@@ -111,7 +111,7 @@ class FunctionalTests {
         var logs = auditService.rechercher(ref, "CREATION_DA", null, tiana.getId(), null, null, 0, 20).getContent();
         assertFalse(logs.isEmpty());
         assertEquals("creee", logs.get(0).getEtatApres());
-        assertEquals("TEST-AUDIT", form.getCentreCout());
+        assertEquals(1, form.getIdCentreCout());
     }
 
     @Test
@@ -167,7 +167,7 @@ class FunctionalTests {
 
         Forms.DaForm form = new Forms.DaForm();
         form.setDateSouhaitee(LocalDate.now().plusDays(15));
-        form.setCentreCout("TEST-PRIX-EVOL");
+        form.setIdCentreCout(1);
         form.setJustification("Test proposition de prix et produit hors catalogue");
         Article articleSansPrix = articleRepo.findAll().stream()
                 .filter(a -> (a.getActif() == null || a.getActif()) && a.getPrixReference() == null)
@@ -232,6 +232,65 @@ class FunctionalTests {
                 .anyMatch(n -> "DA_VALIDATION_ACHAT".equals(n.getType()) && refNotif.equals(n.getReference())));
         assertTrue(notificationService.lister(tiana).stream()
                 .anyMatch(n -> "VALIDATION_ACHAT".equals(n.getType()) && refNotif.equals(n.getReference())));
+    }
+
+    @Test
+    void daCreeeParDirectionEstAutoApprouvee() {
+        Utilisateur hery = utilisateurRepo.findById(1).orElseThrow(); // direction
+        Utilisateur jean = utilisateurRepo.findById(3).orElseThrow(); // magasinier
+        Forms.DaForm form = new Forms.DaForm();
+        form.setDateSouhaitee(LocalDate.now().plusDays(15));
+        form.setIdCentreCout(1);
+        form.setJustification("Test auto-approbation direction");
+        Forms.LigneDa l = new Forms.LigneDa();
+        l.setTypeLigne("CATALOGUE"); l.setIdArticle(10); l.setQuantite(1);
+        form.setLignes(List.of(l));
+
+        Integer idDa = daService.createDA(form, hery);
+        assertEquals("validee", daService.statutVal(idDa));
+        String ref = "DA-" + String.format("%06d", idDa);
+        var logs = auditService.rechercher(ref, "AUTO_APPROBATION_DA", null, hery.getId(), null, null, 0, 20).getContent();
+        assertFalse(logs.isEmpty());
+        assertEquals("creee", logs.get(0).getEtatAvant());
+        assertEquals("validee", logs.get(0).getEtatApres());
+        assertThrows(IllegalStateException.class, () -> daService.validationHierarchique(idDa, hery, true, "self"));
+
+        // La DA auto-approuvée peut immédiatement passer à la vérification du stock
+        daService.verifierStock(idDa, jean);
+        assertEquals("fini", daService.statutVal(idDa));
+    }
+
+    @Test
+    void daDirectionAvecProduitHorsCatalogueAutoApprouveeApresValidationAchat() {
+        Utilisateur hery = utilisateurRepo.findById(1).orElseThrow(); // direction
+        Utilisateur toky = utilisateurRepo.findById(2).orElseThrow(); // achat
+        Forms.DaForm form = new Forms.DaForm();
+        form.setDateSouhaitee(LocalDate.now().plusDays(15));
+        form.setIdCentreCout(1);
+        form.setJustification("Test auto-approbation direction avec produit hors catalogue");
+        Forms.LigneDa l = new Forms.LigneDa();
+        l.setTypeLigne("NOUVEAU_PRODUIT");
+        l.setDesignation("Produit auto approbation direction");
+        l.setDescription("Description test");
+        l.setIdCategorie(1);
+        l.setUnite("pièce");
+        l.setQuantite(1);
+        l.setPrixIndicatif(new BigDecimal("500000"));
+        form.setLignes(List.of(l));
+
+        Integer idDa = daService.createDA(form, hery);
+        assertEquals("en_validation_achat", daService.statutVal(idDa));
+        DemandeAchatDetail detail = daService.details(idDa).get(0);
+        ProduitCandidat candidat = candidatRepo.findByIdDemandeAchatDetail(detail.getId()).orElseThrow();
+
+        validationAchatService.validerCandidat(idDa, candidat.getId(), "Produit auto approbation direction",
+                "Description test", null, 1, "pièce", new BigDecimal("550000"), null,
+                "Produit et prix validés", toky);
+        assertEquals("validee", daService.statutVal(idDa));
+        String ref = "DA-" + String.format("%06d", idDa);
+        var logs = auditService.rechercher(ref, "AUTO_APPROBATION_DA", null, null, null, null, 0, 20).getContent();
+        assertFalse(logs.isEmpty());
+        assertEquals("validee", logs.get(0).getEtatApres());
     }
 
     @Test

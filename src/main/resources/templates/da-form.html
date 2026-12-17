@@ -29,8 +29,12 @@
                             <input type="date" id="dateSouhaitee" th:field="*{dateSouhaitee}" required>
                         </div>
                         <div class="field">
-                            <label for="centreCout">Centre de coût *</label>
-                            <input type="text" id="centreCout" th:field="*{centreCout}" placeholder="Ex : INFO-CAPEX-2026" required>
+                            <label for="idCentreCout">Centre de coût *</label>
+                            <select id="idCentreCout" th:field="*{idCentreCout}" required>
+                                <option value="">-- Choisir un centre de coût --</option>
+                                <option th:each="c : ${centres}" th:value="${c.id}"
+                                        th:text="${c.code + ' — ' + c.libelle}"></option>
+                            </select>
                         </div>
                         <div class="field" style="grid-column: span 2">
                             <label>Montant total estimé</label>

@@ -20,7 +20,7 @@
                 <div class="grid grid-3">
                     <div><span class="muted small">Demandeur</span><br><strong th:text="${lookup.nomEmploye(da.idEmploye)}"></strong></div>
                     <div><span class="muted small">Montant estimé</span><br><strong th:text="${lookup.fmtMontant(da.montant)}"></strong></div>
-                    <div><span class="muted small">Centre de coût</span><br><strong th:text="${da.centreCout != null ? da.centreCout : '-'}"></strong></div>
+                    <div><span class="muted small">Centre de coût</span><br><strong th:text="${lookup.libelleCentreCout(da.idCentreCout)}"></strong></div>
                     <div><span class="muted small">Priorité prix max</span><br><strong th:text="${priorite.prix != null ? lookup.fmtMontantEntier(priorite.prix) : 'Non défini'}"></strong></div>
                     <div><span class="muted small">Priorité livraison</span><br><strong th:text="${priorite.delaiLivraison != null ? priorite.delaiLivraison + ' j max' : 'Non défini'}"></strong></div>
                     <div><span class="muted small">Priorité paiement</span><br><strong th:text="${priorite.delaiPaiement != null ? priorite.delaiPaiement + ' j min' : 'Non défini'}"></strong></div>

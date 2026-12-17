@@ -7,6 +7,7 @@ import com.tovo.stock.entity.Paiement;
 import com.tovo.stock.entity.Utilisateur;
 import com.tovo.stock.repository.FactureRepository;
 import com.tovo.stock.repository.TypePaiementRepository;
+import com.tovo.stock.service.AccesService;
 import com.tovo.stock.service.FactureService;
 import com.tovo.stock.service.LookupService;
 import com.tovo.stock.service.PaiementService;
@@ -28,15 +29,17 @@ public class PaiementController {
     private final FactureRepository factureRepo;
     private final TypePaiementRepository typePaiementRepo;
     private final LookupService lookup;
+    private final AccesService acces;
 
     public PaiementController(PaiementService paiementService, FactureService factureService,
                               FactureRepository factureRepo, TypePaiementRepository typePaiementRepo,
-                              LookupService lookup) {
+                              LookupService lookup, AccesService acces) {
         this.paiementService = paiementService;
         this.factureService = factureService;
         this.factureRepo = factureRepo;
         this.typePaiementRepo = typePaiementRepo;
         this.lookup = lookup;
+        this.acces = acces;
     }
 
     @GetMapping("/paiement")
@@ -45,7 +48,12 @@ public class PaiementController {
                        @RequestParam(required = false) Integer typeId,
                        @RequestParam(defaultValue = "0") int page,
                        @RequestParam(defaultValue = "10") int size,
-                       Model model) {
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutVoirPaiements(user)) {
+            ra.addFlashAttribute("error", "La consultation des paiements est réservée au service finance et à la direction.");
+            return "redirect:/";
+        }
         Page<Paiement> resultats = paiementService.rechercher(q, factureId, typeId, page, size);
         model.addAttribute("resultats", resultats);
         model.addAttribute("factures", factureRepo.findAllByOrderByDateDescIdDesc());
@@ -71,7 +79,13 @@ public class PaiementController {
     }
 
     @GetMapping("/paiement/form")
-    public String form(@RequestParam(required = false) Integer idFacture, Model model, RedirectAttributes ra) {
+    public String form(@RequestParam(required = false) Integer idFacture,
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirPaiement(user)) {
+            ra.addFlashAttribute("error", "Seul le service finance (ou la direction) peut enregistrer un paiement.");
+            return "redirect:/paiement";
+        }
         Forms.PaiementForm form = new Forms.PaiementForm();
         form.setDate(LocalDate.now());
         if (idFacture != null) {
@@ -95,6 +109,10 @@ public class PaiementController {
     public String create(@ModelAttribute("form") Forms.PaiementForm form,
                          @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                          Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirPaiement(user)) {
+            ra.addFlashAttribute("error", "Seul le service finance (ou la direction) peut enregistrer un paiement.");
+            return "redirect:/paiement";
+        }
         try {
             Integer id = paiementService.createPaiement(form, user);
             ra.addFlashAttribute("success", "Paiement PAY-" + String.format("%06d", id) + " enregistré.");
@@ -107,7 +125,13 @@ public class PaiementController {
     }
 
     @GetMapping("/paiement/{id}")
-    public String fiche(@PathVariable Integer id, Model model) {
+    public String fiche(@PathVariable Integer id,
+                        @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                        Model model, RedirectAttributes ra) {
+        if (!acces.peutVoirPaiements(user)) {
+            ra.addFlashAttribute("error", "La consultation des paiements est réservée au service finance et à la direction.");
+            return "redirect:/";
+        }
         Paiement p = paiementService.get(id);
         Facture f = factureRepo.findById(p.getIdFacture()).orElseThrow();
         model.addAttribute("paiement", p);

@@ -28,12 +28,15 @@ public class FactureController {
     private final FournisseurRepository fournisseurRepo;
     private final BonDeReceptionRepository brRepo;
     private final BonDeCommandeRepository bcRepo;
+    private final AccesService acces;
+    private final DemandeAchatService daService;
 
     public FactureController(FactureService factureService, PaiementService paiementService,
                              BonReceptionService brService, BonCommandeService bcService,
                              LookupService lookup, FactureStatutRepository statutRepo,
                              FournisseurRepository fournisseurRepo, BonDeReceptionRepository brRepo,
-                             BonDeCommandeRepository bcRepo) {
+                             BonDeCommandeRepository bcRepo, AccesService acces,
+                             DemandeAchatService daService) {
         this.factureService = factureService;
         this.paiementService = paiementService;
         this.brService = brService;
@@ -43,6 +46,8 @@ public class FactureController {
         this.fournisseurRepo = fournisseurRepo;
         this.brRepo = brRepo;
         this.bcRepo = bcRepo;
+        this.acces = acces;
+        this.daService = daService;
     }
 
     @GetMapping("/facture")
@@ -51,7 +56,12 @@ public class FactureController {
                        @RequestParam(required = false) Integer fournisseurId,
                        @RequestParam(defaultValue = "0") int page,
                        @RequestParam(defaultValue = "10") int size,
-                       Model model) {
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutVoirFactures(user)) {
+            ra.addFlashAttribute("error", "La consultation des factures est réservée aux services achat et finance, et à la direction.");
+            return "redirect:/";
+        }
         Page<Facture> resultats = factureService.rechercher(q, statutId, fournisseurId, page, size);
         model.addAttribute("resultats", resultats);
         model.addAttribute("statuts", statutRepo.findAll());
@@ -100,7 +110,13 @@ public class FactureController {
     }
 
     @GetMapping("/facture/form")
-    public String form(@RequestParam(required = false) Integer idBR, Model model, RedirectAttributes ra) {
+    public String form(@RequestParam(required = false) Integer idBR,
+                       @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                       Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirFacture(user)) {
+            ra.addFlashAttribute("error", "Seuls le service achat, la finance ou la direction peuvent saisir une facture.");
+            return "redirect:/facture";
+        }
         Forms.FactureForm form = new Forms.FactureForm();
         form.setDate(LocalDate.now());
         if (idBR != null) {
@@ -136,6 +152,10 @@ public class FactureController {
     public String create(@ModelAttribute("form") Forms.FactureForm form,
                          @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                          Model model, RedirectAttributes ra) {
+        if (!acces.peutSaisirFacture(user)) {
+            ra.addFlashAttribute("error", "Seuls le service achat, la finance ou la direction peuvent saisir une facture.");
+            return "redirect:/facture";
+        }
         try {
             Integer id = factureService.createFacture(form, user);
             Facture f = factureService.get(id);
@@ -155,8 +175,21 @@ public class FactureController {
     }
 
     @GetMapping("/facture/{id}")
-    public String fiche(@PathVariable Integer id, Model model) {
+    public String fiche(@PathVariable Integer id,
+                        @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
+                        Model model, RedirectAttributes ra) {
         Facture f = factureService.get(id);
+        boolean roleGlobal = acces.peutVoirFactures(user);
+        if (!roleGlobal) {
+            BonDeReception brLie = brRepo.findById(f.getIdBR()).orElse(null);
+            BonDeCommande bcLie = brLie == null ? null : bcRepo.findById(brLie.getIdBC()).orElse(null);
+            boolean lieVisible = bcLie != null && acces.peutVoirDa(user, daService.get(bcLie.getIdDemandeAchat()));
+            if (!lieVisible) {
+                ra.addFlashAttribute("error", "Vous n'êtes pas autorisé à consulter cette facture.");
+                return "redirect:/";
+            }
+        }
+        model.addAttribute("lectureSeule", !roleGlobal);
         BonDeReception br = brRepo.findById(f.getIdBR()).orElse(null);
         BonDeCommande bc = br == null ? null : bcRepo.findById(br.getIdBC()).orElse(null);
         BigDecimal totalPaye = paiementService.totalPaye(id);
@@ -179,7 +212,9 @@ public class FactureController {
         model.addAttribute("accepteMap", accepteMap);
         model.addAttribute("prixBCMap", prixBCMap);
         model.addAttribute("qteBCMap", qteBCMap);
-        model.addAttribute("paiements", factureService.paiements(id));
+        boolean peutVoirPaiements = acces.peutVoirPaiements(user);
+        model.addAttribute("peutVoirPaiements", peutVoirPaiements);
+        model.addAttribute("paiements", peutVoirPaiements ? factureService.paiements(id) : List.of());
         model.addAttribute("totalPaye", totalPaye);
         model.addAttribute("resteAPayer", f.getMontantTTC().subtract(totalPaye));
         model.addAttribute("br", br);
@@ -194,6 +229,10 @@ public class FactureController {
                             @RequestParam(required = false) String motif,
                             @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
                             RedirectAttributes ra) {
+        if (!acces.peutAutoriserExceptionFacture(user)) {
+            ra.addFlashAttribute("error", "Seule la finance (ou la direction) peut autoriser une exception motivée.");
+            return "redirect:/facture/" + id;
+        }
         try {
             factureService.autoriserException(id, user, motif);
             ra.addFlashAttribute("success", "Exception autorisée et motivée : la facture est validée et peut être payée.");

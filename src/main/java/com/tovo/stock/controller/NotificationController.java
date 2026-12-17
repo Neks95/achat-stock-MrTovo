@@ -20,6 +20,11 @@ public class NotificationController {
         this.notificationService = notificationService;
     }
 
+    private boolean lienInterne(String lien) {
+        return lien != null && lien.startsWith("/") && !lien.startsWith("//")
+                && !lien.contains("\r") && !lien.contains("\n");
+    }
+
     @GetMapping("/notifications")
     public String list(@RequestParam(required = false, defaultValue = "toutes") String filtre,
                        @SessionAttribute(name = SessionKeys.USER) Utilisateur user,
@@ -44,10 +49,10 @@ public class NotificationController {
             ra.addFlashAttribute("error", "Notification introuvable.");
             return "redirect:/notifications";
         }
-        if (retour != null && !retour.isBlank() && retour.startsWith("/")) {
+        if (lienInterne(retour)) {
             return "redirect:" + retour;
         }
-        if (n != null && n.getLien() != null && n.getLien().startsWith("/")) {
+        if (lienInterne(n.getLien())) {
             return "redirect:" + n.getLien();
         }
         return "redirect:/notifications";

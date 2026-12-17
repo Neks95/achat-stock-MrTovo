@@ -116,6 +116,18 @@ Le département d'un employé est déduit par la chaîne : `employee → poste �
 - Trace les connexions/déconnexions, échecs de connexion et toutes les actions métier sensibles (création, validation, priorités, proformas, commandes, livraisons, réceptions, retours, factures, paiements).
 - Consultable et exportable par les rôles `direction`, `chef_departement`, `achat` et `finance`.
 
+### 2.12 Suivi financier (DG & Finance)
+
+- Tableau de bord dédié `/finance`, accessible uniquement aux rôles `direction` et `finance` (contrôle serveur + lien de menu conditionnel).
+- **Calculs automatiques sur les données réelles** :
+  - engagements financiers = somme des lignes de bons de commande (`prix × quantite`) sur la période ;
+  - achats = total TTC des factures non `bloquee` ; avoirs = total TTC des avoirs fournisseurs ; dépenses nettes = achats − avoirs ;
+  - paiements effectués = somme des paiements ; paiements en attente = somme des restes à payer (`TTC − total payé`, borné à 0) des factures non bloquées ;
+  - rattachement au département via `facture → bonDeReception → bonDeCommande → demandeAchat.idDepartement`, au fournisseur via `bonDeCommande.idFournisseur`.
+- **Budgets prévisionnels** : table `budgetDepartement (idDepartement, annee, montantPrevisionnel)` ; comparaison dépenses nettes / budget par département avec pourcentage de consommation, écart et alertes (`OK`, `À surveiller` ≥ 80 %, `Dépassement` > 100 %).
+- **Filtres** : période prédéfinie (jour, mois, trimestre, semestre, année en cours) ou personnalisée / toutes périodes, granularité (jour, mois, trimestre, semestre, année), département, fournisseur, type d'opération (`ENGAGEMENT`, `FACTURE`, `PAIEMENT`, `AVOIR`).
+- **Restitution** : KPI, graphique barres budget vs dépenses réelles par département (Chart.js local), tableau de consommation budgétaire, suivi fournisseurs (engagé, facturé, avoirs, payé, restant à payer) et historique détaillé des transactions.
+
 ## 3. Documents et relations
 
 | Document | Rôle | Créé par (règle applicative) | Lié à |
@@ -189,6 +201,7 @@ erDiagram
    - montant > 0, date souhaitée, centre de coût et justification obligatoires, au moins un article, pas de doublon d'article dans une DA ;
    - quantité et quantité livrée ≥ 0, quantité livrée ≤ quantité ;
    - statut initial `creee` si toutes les lignes sont des articles catalogue avec prix de référence validé, sinon `en_validation_achat` (validation achat requise) ; une priorité vide est créée automatiquement.
+   - **Auto-approbation Direction Générale** : une DA créée par un utilisateur de rôle `direction` est auto-approuvée — passage direct `validee` (validation hiérarchique ignorée) si toutes les lignes sont prêtes, ou après validation achat (`en_validation_achat` → `validee_achat` → `validee`) sinon ; de même, la soumission de l'offre (`soumise` → `approuvee`) est automatique. Chaque auto-approbation est tracée dans l'historique et le journal d'audit (`AUTO_APPROBATION_DA`).
 3. **Validation hiérarchique** : réservée à un chef de département du même département ou à la direction ; la DA doit être `creee` (flux standard) ou `validee_achat` (après validation achat des produits/prix) ; le créateur ne peut pas être l'approbateur.
 4. **Approbation finale** : réservée à la direction ; la DA doit être `soumise` ; motif obligatoire en cas de rejet ; respect des niveaux d'approbation requis (cumul paramétrable).
 5. **Priorités** : délais > 0, prix > 0 ; la priorité de livraison est modifiable par le demandeur, le service achat ou la direction ; les priorités prix/paiement par la finance ou la direction ; la médiation par la direction seule ; chaque modification est historisée.
@@ -207,6 +220,27 @@ erDiagram
     - exception autorisable uniquement par la finance/direction avec motif.
 13. **Paiement** : uniquement sur facture validée non bloquée ; montant > 0 et ≤ reste à payer ; statut facture recalculé automatiquement (`partiellement_payee` ou `payee`).
 14. **Audit** : chaque action métier sensible appelle `AuditService.log(...)` avec l'utilisateur, l'action, l'entité, la référence, l'état avant/après et les détails ; consultation restreinte aux rôles autorisés.
+
+### 4.1 Restrictions d'accès et périmètre de consultation
+
+Le contrôle serveur est centralisé dans `AccesService` et appliqué sur **toutes les routes de consultation** (listes, fiches, formulaires, exports), pas uniquement sur les actions d'écriture. Les liens du menu latéral et les boutons d'action sont masqués selon le rôle.
+
+| Rôle | Demandes d'achat visibles | Proformas | BC / BL / BR | Factures | Paiements | Stock | `/finance` | `/audit` |
+|---|---|---|---|---|---|---|---|---|
+| `employee` | **ses propres DA uniquement** | non | non | non | non | non | non | non |
+| `representant_departement`, `chef_service` | DA de **son département** | non | non | non | non | non | non | non |
+| `chef_departement` | DA de **son département** (lecture + validation hiérarchique de son département) | non | non | non | non | non | non | oui |
+| `magasinier` | toutes (lecture + vérification stock) | non | lecture + saisie BL/BR + retours | non | non | oui | non | non |
+| `achat` | toutes | lecture + saisie + choix d'offre | lecture + saisie BC/BL/BR | lecture + saisie | non | oui | non | oui |
+| `finance` | toutes (priorités prix/paiement) | non | lecture | lecture + saisie + exceptions | lecture + saisie | oui | oui | oui |
+| `direction` | toutes | toutes | toutes | toutes | toutes | oui | oui | oui |
+
+- **Employé simple** : la liste `/da` et le tableau de bord sont filtrés sur ses propres demandes ; l'ouverture d'une fiche d'un autre demandeur est refusée (redirection + message).
+- **Chef de département / chef de service / représentant** : périmètre limité aux DA de leur département ; la validation hiérarchique reste réservée au chef de département du département concerné (ou à la direction).
+- **Employé, chef de service, chef de département, représentant** : n'accèdent ni aux proformas, ni aux BC/BL/BR, ni aux factures, ni aux paiements, ni à l'état du stock, ni aux exports correspondants.
+- **Exports** : `/export/list/{type}` et `/export/document/{type}/{id}` vérifient le rôle et, pour une DA, l'appartenance au périmètre (réponse HTTP 403 sinon) ; l'employé ne peut exporter que ses propres DA en document.
+- **Tableau de bord** : les compteurs BC, factures, alertes de stock et les dernières DA affichées sont filtrés selon le rôle et le périmètre de l'utilisateur connecté.
+- **Suivi en lecture seule des demandes** : la page `/suivi` et la fiche DA (`/da/{id}`) présentent l'avancement de chaque demande (étape, progression, BC, BL, BR, factures rattachés) au demandeur et aux rôles ayant accès à la DA. Un émetteur peut ouvrir en **lecture seule** les fiches BC, BL, BR et facture liées à sa demande (ou à une demande de son département pour un chef de département / chef de service / représentant) : les boutons d'export, de création et les actions métier restent masqués, et les détails de paiement ne sont pas exposés. Les listes globales BC/BL/BR/factures restent réservées aux rôles aval.
 
 ## 5. Paramétrage
 
@@ -233,6 +267,10 @@ Les seuils et paramètres sont stockés en base et lus à l'exécution : ils peu
 - **Statuts supplémentaires de DA** : `en_validation_achat` (produit ou prix à confirmer), `a_completer` (complément demandé au demandeur), `validee_achat` (produits et prix confirmés, en attente de validation hiérarchique). Les DA entièrement composées d'articles catalogue avec prix validé conservent le flux direct `creee → validee`.
 - **Catalogue articles** (`/articles`) : consultation des articles, catégories, prix de référence et historique des prix ; modification du prix ou de la fiche réservée au service achat et à la direction.
 
+
+## 6.1 Référentiel des centres de coût
+
+Le centre de coût d'une DA n'est plus un texte libre : il est choisi dans un référentiel `centreCout` (`id`, `code` unique, `libelle`, `description`, `idDepartement`, `actif`). Chaque DA référence un `idCentreCout` (clé étrangère obligatoire). Les centres inactifs ne sont plus proposés à la saisie. Exemples : `INFO-CAPEX-2026`, `RH-FORMATION-2026`, `INFO-RESEAU-2026`, `DG-FONCTIONNEMENT-2026`, `FIN-EXPLOITATION-2026`, `ACHATS-LOGISTIQUE-2026`.
 
 ## 7. Notifications internes
 

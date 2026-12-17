@@ -114,7 +114,7 @@ public class DataExportService {
         for (DemandeAchat da : list) {
             d.row(lookup.num("DA-", da.getId()), lookup.formatDateTime(da.getDateCreation()),
                     lookup.formatDate(da.getDateSouhaitee()), lookup.nomEmploye(da.getIdEmploye()),
-                    lookup.nomDepartement(da.getIdDepartement()), da.getCentreCout(),
+                    lookup.nomDepartement(da.getIdDepartement()), lookup.libelleCentreCout(da.getIdCentreCout()),
                     lookup.fmtMontantEntier(da.getMontant()), lookup.statutActuelDaVal(da.getId()),
                     da.getJustification());
         }

@@ -49,7 +49,7 @@ Dépendances ajoutées : `openpdf 1.3.8` (PDF) et `poi-ooxml 5.2.3` (Excel `.xls
 
 ## 6. Tests et vérifications
 
-- `mvn test` : OK — `StockApplicationTests` + `FunctionalTests` (seuils d'approbation N1/N2/N3 et cumul, refus de stock négatif, audit création DA + contrôle créateur ≠ approbateur, exports listes et documents dans les 4 formats avec vérification des signatures PDF/CSV/XLSX/XLS).
+- `mvn test` : OK — 31 tests, 0 échec (`StockApplicationTests`, `FunctionalTests`, `ScenarioTests`, `FinanceDashboardTests`, `AccessControlTests`) : seuils d'approbation N1/N2/N3 et cumul, refus de stock négatif, audit création DA + contrôle créateur ≠ approbateur, auto-approbation DG, exports listes et documents dans les 4 formats avec vérification des signatures PDF/CSV/XLSX/XLS, restrictions d'accès par rôle et suivi lecture seule.
 - Tests fonctionnels HTTP : toutes les pages GET testées avec plusieurs rôles (200 attendus), contrôle d'accès `/audit` (redirection pour rôle non autorisé) et `/export/list/audit` (403), flux création DA → validation → vérification stock avec écriture des entrées dans `auditLog`.
 - Vérification des exports : contenus binaires valides (`%PDF`, BOM CSV, `PK` XLSX, `D0 CF` XLS), contenus et tailles cohérents, restrictions de permissions.
 - Base réinitialisée avec les données de test propres (`bash sql/init_db.sh`) après les essais.
@@ -86,3 +86,36 @@ Dépendances ajoutées : `openpdf 1.3.8` (PDF) et `poi-ooxml 5.2.3` (Excel `.xls
 - `NotificationService`, `NotificationController`, page `/notifications`, cloche avec compteur de non-lues dans la barre supérieure.
 - Déclenchement automatique dans les services métier (DA, validation achat, proformas, commandes, livraisons, réceptions, retours, factures, paiements).
 - Actions : filtres toutes/non lues, ouverture vers le document lié, marquer comme lu, tout marquer comme lu.
+
+
+## 11. Suivi financier DG & Finance
+
+- Nouveau script SQL `sql/base-2026-12-17-finance.sql` : table `budgetDepartement (idDepartement, annee, montantPrevisionnel)` avec budgets prévisionnels 2026 pour les 5 départements.
+- Entités/repository `BudgetDepartement` + `BudgetDepartementRepository`.
+- `FinanceDashboardService` : calculs automatiques depuis les données réelles — engagements (lignes BC), achats (factures TTC hors bloquées), avoirs et dépenses nettes, paiements effectués, restes à payer, évolution multi-séries par granularité, agrégats par département et fournisseur, budget vs réel par département (écart, % consommation, alertes OK / À surveiller / Dépassement), payload JSON pour graphiques.
+- `FinanceController` + page `/finance` (`finance-dashboard.html`) : accès strictement réservé aux rôles `direction` et `finance` (redirection + message sinon), filtres période (jour/mois/trimestre/semestre/année/personnalisée/tout), granularité, département, fournisseur et type d'opération.
+- Interface allégée : 5 cartes KPI compactes, un graphique interactif simple Chart.js servi localement (`static/js/chart.umd.min.js`) — barres budget prévisionnel vs dépenses réelles par département — tableaux département (dépenses nettes, budget, écart, consommation, alerte) et fournisseurs (engagé, facturé, payé, restant à payer), historique détaillé des transactions repliable par défaut. Lien « Suivi financier » conditionnel dans la sidebar.
+- `JsonUtil` : sérialiseur JSON léger avec échappement `<`/`>` pour injection sûre dans la page.
+- Tests : `FinanceDashboardTests` (6 tests : KPI annuels, évolution mensuelle + filtre type, filtres département/fournisseur, période personnalisée, alerte dépassement budgétaire, accès direction/finance/refus achat). Suite complète à date : 31 tests, 0 échec.
+
+
+## 12. Restrictions d'accès réalistes par rôle
+
+- Nouveau service central `AccesService` : matrice unique des droits de lecture, de saisie et d'export par rôle et par périmètre (DA personnelles, département, ou global).
+- Contrôle serveur ajouté sur **toutes les routes de consultation** :
+  - `DaController` : liste filtrée (DA propres pour `employee`, DA du département pour `representant_departement` / `chef_service` / `chef_departement`, toutes pour `achat` / `magasinier` / `finance` / `direction`) ; fiche refusée hors périmètre ; formulaires de validation hiérarchique, priorités, médiation, proposition/approbation et validation achat protégés par rôle ; `DemandeAchatService.createDA` vérifie le rôle créateur autorisé.
+  - `BcController`, `BlController`, `BrController`, `FactureController`, `ProformaController`, `PaiementController`, `StockController` : gardes sur listes, fiches, formulaires et créations (redirection + message si rôle non autorisé).
+  - `ValidationAchatController` : validation des produits/prix et réouverture de complément réservées au service achat / direction ou au demandeur.
+  - `ExportController` : exports de listes et de documents filtrés par rôle et périmètre (HTTP 403 sinon ; une DA n'est exportable que par un rôle global ou son demandeur).
+- `GlobalModelAdvice` : expose `canProforma`, `canBc`, `canBl`, `canBr`, `canFacture`, `canPaiement`, `canStock` pour conditionner le menu latéral ; les blocs sensibles des fiches (proformas, BC liés, paiements, bouton facture, bouton d'export DA) et les cartes du tableau de bord sont masqués selon le rôle.
+- `HomeController` : tableau de bord filtré (DA visibles selon périmètre, compteurs BC/factures masqués hors rôle, alertes de stock réservées aux rôles stock).
+- Tests : `AccessControlTests` (initialement 5 tests : matrice des rôles, portée des DA de l'employé et du chef, refus des routes de consultation/formulaires, exports par rôle/périmètre, tableau de bord filtré ; complété ensuite par les tests de suivi et de notifications).
+
+
+## 13. Suivi en lecture seule de l'évolution des demandes
+
+- Nouveaux `SuiviDemande` (DTO), `SuiviService` (calcul de l'étape, de la progression et collecte des BC/BL/BR/factures liés à une DA) et `SuiviController` (`/suivi`, page `suivi-list.html`).
+- Nouveau lien de menu **Suivi des demandes** (`/suivi`) visible par tous les rôles, avec accès rapide depuis le tableau de bord ; la page est filtrée au périmètre de l'utilisateur (propres DA pour un employé, département pour un chef/représentant, toutes pour achat/magasinage/finance/direction).
+- La fiche DA (`da-fiche.html`) affiche un bloc **Suivi de l'exécution de la demande** : étape, barre de progression, tableaux BC, BL, BR et factures avec liens vers les fiches.
+- `BcController.fiche`, `BlController.fiche`, `BrController.fiche` et `FactureController.fiche` autorisent l'émetteur (créateur de la DA ou rôle sur son département) à consulter les documents liés en **lecture seule** (`lectureSeule=true`) : les menus d'export, boutons de liste, actions de saisie et le bloc paiements de la facture sont masqués.
+- Tests ajoutés dans `AccessControlTests` : `emetteurConsulteEnLectureSeuleLEvolutionDeSaDemande` (fiches BC/BL/BR/facture en lecture seule pour le département émetteur, refus pour un autre département, contenu du suivi de la fiche DA et filtrage de `/suivi`) et `notificationRedirectionInterneSecuriseeEtProprietaire` (redirection interne uniquement, notification non modifiable par un autre utilisateur). Suite complète : **31 tests, 0 échec**.

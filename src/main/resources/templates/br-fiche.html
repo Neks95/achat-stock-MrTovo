@@ -12,7 +12,7 @@
             <div class="card">
                 <div class="card-header">
                     <h2 th:text="${lookup.num('BR-', br.id)}"></h2>
-                    <details class="export-menu">
+                    <details class="export-menu" th:if="${!lectureSeule}">
                         <summary class="btn btn-outline btn-sm">Exporter</summary>
                         <div class="export-menu-panel">
                 <a th:href="@{/export/document/br/{id}(id=${br.id}, format='pdf')}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
@@ -22,10 +22,10 @@
                         </div>
                     </details>
                     <div class="flex">
-                        <a class="btn btn-outline btn-sm" th:href="@{/br}">Liste des BR</a>
+                        <a class="btn btn-outline btn-sm" th:if="${!lectureSeule}" th:href="@{/br}">Liste des BR</a>
                         <a class="btn btn-outline btn-sm" th:href="@{/bc/{id}(id=${bc.id})}">Fiche BC</a>
                         <a class="btn btn-outline btn-sm" th:href="@{/bl/{id}(id=${bl.id})}">Fiche BL</a>
-                        <a class="btn btn-outline btn-sm" th:href="@{/facture/form(idBR=${br.id})}">Établir une facture</a>
+                        <a class="btn btn-outline btn-sm" th:if="${canFacture}" th:href="@{/facture/form(idBR=${br.id})}">Établir une facture</a>
                     </div>
                 </div>
                 <div class="grid grid-3">

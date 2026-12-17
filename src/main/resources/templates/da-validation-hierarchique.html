@@ -18,7 +18,7 @@
                     <div><span class="muted small">Demandeur</span><br><strong th:text="${lookup.nomEmploye(da.idEmploye)}"></strong></div>
                     <div><span class="muted small">Département</span><br><strong th:text="${lookup.nomDepartement(da.idDepartement)}"></strong></div>
                     <div><span class="muted small">Montant estimé</span><br><strong th:text="${lookup.fmtMontant(da.montant)}"></strong></div>
-                    <div><span class="muted small">Centre de coût</span><br><strong th:text="${da.centreCout != null ? da.centreCout : '-'}"></strong></div>
+                    <div><span class="muted small">Centre de coût</span><br><strong th:text="${lookup.libelleCentreCout(da.idCentreCout)}"></strong></div>
                     <div><span class="muted small">Date souhaitée</span><br><strong th:text="${lookup.formatDate(da.dateSouhaitee)}"></strong></div>
                     <div><span class="muted small">Statut actuel</span><br><span class="badge" th:classappend="'badge-' + ${statutVal}" th:text="${statutVal}"></span></div>
                 </div>

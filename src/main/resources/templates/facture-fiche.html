@@ -17,7 +17,7 @@
                         <span class="badge" th:classappend="${facture.valideeFinance ? 'badge-approuvee' : 'badge-bloquee'}"
                               th:text="${facture.valideeFinance ? 'Validée finance' : 'Non validée / à résoudre'}"></span>
                     </h2>
-                    <details class="export-menu">
+                    <details class="export-menu" th:if="${!lectureSeule}">
                         <summary class="btn btn-outline btn-sm">Exporter</summary>
                         <div class="export-menu-panel">
                 <a th:href="@{/export/document/facture/{id}(id=${facture.id}, format='pdf')}"><span class="export-fmt pdf">PDF</span> Document PDF</a>
@@ -27,7 +27,7 @@
                         </div>
                     </details>
                     <div class="flex">
-                        <a class="btn btn-outline btn-sm" th:href="@{/facture}">Liste des factures</a>
+                        <a class="btn btn-outline btn-sm" th:if="${!lectureSeule}" th:href="@{/facture}">Liste des factures</a>
                         <a class="btn btn-outline btn-sm" th:if="${br != null}" th:href="@{/br/{id}(id=${br.id})}">Fiche BR</a>
                         <a class="btn btn-outline btn-sm" th:if="${bc != null}" th:href="@{/bc/{id}(id=${bc.id})}">Fiche BC</a>
                         <a class="btn btn-sm" th:if="${facture.valideeFinance and statutVal != 'payee' and statutVal != 'bloquee' and (roleVal == 'finance' or roleVal == 'direction')}"
@@ -50,7 +50,7 @@
                     <div class="stat"><div class="label">Montant TVA</div><div class="value" style="font-size:19px" th:text="${lookup.fmtMontant(facture.montantTVA)}"></div></div>
                     <div class="stat"><div class="label">Montant TTC</div><div class="value" style="font-size:19px" th:text="${lookup.fmtMontant(facture.montantTTC)}"></div></div>
                 </div>
-                <div class="grid grid-2 mt-2">
+                <div class="grid grid-2 mt-2" th:if="${peutVoirPaiements}">
                     <div class="stat"><div class="label">Total payé</div><div class="value" style="font-size:19px;color:#1e8449" th:text="${lookup.fmtMontant(totalPaye)}"></div></div>
                     <div class="stat"><div class="label">Reste à payer</div><div class="value" style="font-size:19px;color:#b9770e" th:text="${lookup.fmtMontant(resteAPayer)}"></div></div>
                 </div>
@@ -91,7 +91,7 @@
                 </div>
             </div>
 
-            <div class="card" th:if="${!facture.valideeFinance or statutVal == 'bloquee'}">
+            <div class="card" th:if="${(!facture.valideeFinance or statutVal == 'bloquee') and !lectureSeule}">
                 <h2>Résolution du litige (Finance)</h2>
                 <p class="muted">Facture bloquée hors tolérance : la finance peut autoriser une exception motivée après analyse du litige.</p>
                 <form method="post" th:action="@{/facture/{id}/autoriser(id=${facture.id})}" th:if="${roleVal == 'finance' or roleVal == 'direction'}">
@@ -104,7 +104,7 @@
                 <p class="muted small" th:if="${roleVal != 'finance' and roleVal != 'direction'}">Seul le service finance (ou la direction) peut autoriser cette exception.</p>
             </div>
 
-            <div class="card">
+            <div class="card" th:if="${peutVoirPaiements}">
                 <div class="card-header">
                     <h2>Paiements de la facture</h2>
                     <a class="btn btn-sm" th:if="${facture.valideeFinance and statutVal != 'payee' and statutVal != 'bloquee' and (roleVal == 'finance' or roleVal == 'direction')}"

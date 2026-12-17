@@ -24,7 +24,7 @@ public class DemandeAchat {
 
     private java.math.BigDecimal montant;
 
-    private String centreCout;
+    private Integer idCentreCout;
 
     private String justification;
 

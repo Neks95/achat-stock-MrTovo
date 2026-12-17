@@ -71,7 +71,9 @@ for f in \
   sql/base-2026-12-16-paiement.sql \
   sql/base-2026-12-16-audit.sql \
   sql/base-2026-12-17-evolution-achat.sql \
-  sql/base-2026-12-17-notifications.sql
+  sql/base-2026-12-17-notifications.sql \
+  sql/base-2026-12-17-finance.sql \
+  sql/base-2026-12-17-logins-departements.sql
 do
   sudo mysql < "$f"
 done
@@ -142,14 +144,22 @@ Mot de passe unique : **`Pass@1234`**
 | Demandeur RH | `lanto.rasoamanana@soatech.mg` |
 | Employé | `fara.rasoanaivo@soatech.mg` |
 | Finance (trésorier) | `haja.rasolofoniaina@soatech.mg` |
+| Employé DG | `mialy.rasoarimalala@soatech.mg` |
+| Chef de département Achats | `faniry.rabemananjara@soatech.mg` |
+| Chef de département Finance | `hanta.rasoanaivo@soatech.mg` |
+| Chef de département Informatique (2) | `lova.rabenandrasana@soatech.mg` |
+| Chef de département RH (2) | `mamy.andriamanana@soatech.mg` |
+
+> La liste complète des 21 comptes (1 `employee` + 1 `chef_departement` par département, plus les comptes historiques) est disponible dans le `README.md`.
 
 ## 6. Parcours de test rapide
 
-1. Se connecter en **direction** : consulter le tableau de bord, la barre de recherche/filtres de `/stock`, le **Journal d'audit** (`/audit`) et tester les exports PDF/CSV/XLSX/XLS.
-2. Se connecter en **demandeur** (`tiana...`) : créer une demande d'achat (`/da/form`).
+1. Se connecter en **direction** : consulter le tableau de bord, le **Suivi financier** (`/finance`), la barre de recherche/filtres de `/stock`, le **Journal d'audit** (`/audit`) et tester les exports PDF/CSV/XLSX/XLS.
+2. Se connecter en **demandeur** (`tiana...`) : créer une demande d'achat (`/da/form`), consulter le **Suivi des demandes** (`/suivi`) et ouvrir en lecture seule les fiches BC/BL/BR/facture liées à ses demandes (sans export ni action).
 3. Se connecter en **chef de département** (`solofo...`) : valider ou rejeter la demande.
 4. Se connecter en **magasinier** (`jean...`) : vérifier le stock de la DA, créer un bon de livraison puis un bon de réception.
-5. Se connecter en **finance** (`lala...`) : saisir les priorités prix/paiement, contrôler les factures et enregistrer les paiements.
+5. Se connecter en **finance** (`lala...`) : saisir les priorités prix/paiement, contrôler les factures, enregistrer les paiements et consulter le **Suivi financier** (`/finance`, filtres et graphiques).
+6. Vérifier les restrictions : un **employé** (`fara...`) ne voit que ses propres DA et le suivi de ses demandes, sans accès aux listes BC/BL/BR/factures/paiements/stock (`/finance`, `/audit` refusés) ; un **chef de département** ne voit que les DA de son département et peut ouvrir en lecture seule les documents liés.
 
 Pour réinitialiser les données de test, refaire l'étape **3**.
 
